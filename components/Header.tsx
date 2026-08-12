@@ -3,7 +3,7 @@ import Link from "next/link";
 import GenreDropdown from "./GenreDropdown";
 import MobileSearch from "./MobileSearch";
 import SearchInput from "./SearchInput";
-import Logo from "../public/Logo.svg";
+import Logo from "../public/Logo-concept.svg";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,10 +43,10 @@ async function Header() {
           <Link href="/" aria-label="My TV List home" className="shrink-0">
             <Image
               src={Logo}
-              width={112}
-              height={53}
-              alt="My TV List Logo"
-              className="h-9 w-auto dark:invert"
+              width={188}
+              height={56}
+              alt="MY TV LIST"
+              className="h-9 w-auto"
               priority
             />
           </Link>
