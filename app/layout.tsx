@@ -14,7 +14,9 @@ export const metadata: Metadata = {
   title: "MY TV LIST",
   description: "Your personal TV and movie tracking platform with community forums",
   icons: {
-    icon: "/favicon.svg",
+    icon: [{ url: "/favicon.svg?v=20260812", type: "image/svg+xml" }],
+    shortcut: [{ url: "/favicon.svg?v=20260812", type: "image/svg+xml" }],
+    apple: [{ url: "/favicon.svg?v=20260812", type: "image/svg+xml" }],
   },
 };
 
