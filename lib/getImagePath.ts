@@ -1,4 +1,4 @@
-type ImageSize = "w500" | "w780" | "w1280" | "original";
+type ImageSize = "w185" | "w500" | "w780" | "w1280" | "original";
 
 const getImagePath = (
   imagePath?: string,

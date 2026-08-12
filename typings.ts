@@ -29,6 +29,14 @@ export type SearchResults = {
   total_results: number;
 };
 
+export type SearchSuggestion = {
+  id: number;
+  mediaType: "movie" | "tv";
+  title: string;
+  posterPath: string | null;
+  voteAverage: number;
+};
+
 export type Genre = {
   id: number;
   name: string;
