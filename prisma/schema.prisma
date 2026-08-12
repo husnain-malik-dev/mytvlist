@@ -19,6 +19,8 @@ model User {
   comments      Comment[]
   postVotes     PostVote[]
   commentVotes  CommentVote[]
+  reportsFiled  ModerationReport[] @relation("ReportsFiled")
+  suspendedAt   DateTime?
 }
 
 model Userlist {
@@ -55,6 +57,7 @@ model Post {
 
   comments Comment[]
   votes    PostVote[]
+  reports  ModerationReport[]
 
   @@index([createdAt, id])
   @@index([lastActivityAt, id])
@@ -79,10 +82,42 @@ model Comment {
   replies  Comment[]  @relation("CommentReplies")
   parentId String?
   votes    CommentVote[]
+  reports  ModerationReport[]
 
   @@index([postId, createdAt])
   @@index([postId, parentId, createdAt])
   @@index([parentId])
+}
+
+model ModerationReport {
+  id         String   @id @default(cuid())
+  reason     String
+  details    String?
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+  resolvedAt DateTime?
+
+  reporterId String
+  reporter   User     @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  postId     String?
+  post       Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId  String?
+  comment    Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([reporterId, postId])
+  @@unique([reporterId, commentId])
+  @@index([status, createdAt])
+  @@index([postId])
+  @@index([commentId])
+}
+
+model RateLimitBucket {
+  id        String   @id
+  count     Int
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
 }
 
 model PostVote {

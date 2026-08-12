@@ -8,7 +8,7 @@ import { getForumFeed } from "@/lib/forum-data";
 import { getForumCursor, type ForumSort } from "@/lib/forum";
 
 type ForumPageProps = {
-  searchParams?: { q?: string | string[]; sort?: string | string[] };
+  searchParams?: Promise<{ q?: string | string[]; sort?: string | string[] }>;
 };
 
 function valueOf(value: string | string[] | undefined) {
@@ -16,8 +16,9 @@ function valueOf(value: string | string[] | undefined) {
 }
 
 export default async function ForumPage({ searchParams }: ForumPageProps) {
-  const query = getForumCursor(searchParams?.q).slice(0, 100);
-  const sort: ForumSort = valueOf(searchParams?.sort) === "active" ? "active" : "new";
+  const resolvedSearchParams = await searchParams;
+  const query = getForumCursor(resolvedSearchParams?.q).slice(0, 100);
+  const sort: ForumSort = valueOf(resolvedSearchParams?.sort) === "active" ? "active" : "new";
   const user = await currentUser();
   const feed = await getForumFeed({ query, sort, viewerId: user?.id || null });
   const tabHref = (nextSort: ForumSort) => {

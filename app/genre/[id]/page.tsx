@@ -6,15 +6,16 @@ async function GenrePage({
   params,
   searchParams,
 }: {
-  params: { id: string };
-  searchParams?: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{
     genre?: string;
-  };
+  }>;
 }) {
-  if (!/^\d+$/.test(params.id)) notFound();
+  const [resolvedParams, resolvedSearchParams] = await Promise.all([params, searchParams]);
+  if (!/^\d+$/.test(resolvedParams.id)) notFound();
 
-  const genre = searchParams?.genre?.trim() || "Genre";
-  const movies = await getDiscoverMovies(params.id);
+  const genre = resolvedSearchParams?.genre?.trim() || "Genre";
+  const movies = await getDiscoverMovies(resolvedParams.id);
 
   return (
     <main className="min-h-screen bg-background pb-20 pt-[72px]">

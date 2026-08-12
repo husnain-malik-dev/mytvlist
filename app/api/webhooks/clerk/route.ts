@@ -2,6 +2,7 @@ import { Webhook } from "svix";
 import { headers } from "next/headers";
 import { WebhookEvent } from "@clerk/nextjs/server";
 import prisma from "@/app/db/prisma";
+import { logger } from "@/lib/logger";
 
 type ClerkEmailAddress = {
   id?: string;
@@ -18,14 +19,13 @@ type ClerkUserWebhookData = {
 
 export async function POST(req: Request) {
   const webhookSecret =
-    process.env.CLERK_WEBHOOK_SIGNING_SECRET ||
-    process.env.CLERK_WEBHOOK_SECRET;
+    process.env.CLERK_WEBHOOK_SIGNING_SECRET;
 
   if (!webhookSecret) {
     return new Response("Webhook secret is not configured", { status: 500 });
   }
 
-  const headerPayload = headers();
+  const headerPayload = await headers();
   const svixId = headerPayload.get("svix-id");
   const svixTimestamp = headerPayload.get("svix-timestamp");
   const svixSignature = headerPayload.get("svix-signature");
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
       "svix-signature": svixSignature,
     }) as WebhookEvent;
   } catch (error) {
-    console.error("Error verifying Clerk webhook:", error);
+    logger.error("clerk_webhook_verification_failed", error);
     return new Response("Invalid webhook", { status: 400 });
   }
 
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
       await prisma.user.deleteMany({ where: { id: event.data.id } });
     }
   } catch (error) {
-    console.error("Error handling Clerk webhook:", error);
+    logger.error("clerk_webhook_processing_failed", error, { eventType: event.type });
     return new Response("Webhook handling failed", { status: 500 });
   }
 

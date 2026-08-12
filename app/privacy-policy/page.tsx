@@ -5,6 +5,7 @@ import {
   ContentSection,
   StaticPageShell,
 } from "@/components/StaticPageShell";
+import { getSupportEmail } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | MY TV LIST",
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPolicyPage() {
+  const supportEmail = getSupportEmail();
   return (
     <StaticPageShell
       eyebrow="Your information"
@@ -152,8 +154,7 @@ export default function PrivacyPolicyPage() {
             obligations.
           </p>
           <p>
-            To make a request, use the privacy or support contact published by
-            the service operator. We may need to verify the request before
+            To make a request, email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>. We may need to verify the request before
             changing account information. If you are not satisfied with our
             response, local law may give you the right to complain to a data
             protection or privacy regulator.
@@ -196,8 +197,7 @@ export default function PrivacyPolicyPage() {
 
         <ContentSection title="12. Contact">
           <p>
-            For a privacy question or request, use the current privacy or
-            support contact made available by the service operator. Do not send
+            For a privacy question or request, email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>. Do not send
             a password, authentication code, or unnecessary sensitive
             information with a request.
           </p>

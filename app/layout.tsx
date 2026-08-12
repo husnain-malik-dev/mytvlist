@@ -8,11 +8,27 @@ import {
   ClerkProvider,
 } from "@clerk/nextjs";
 import { Toaster } from "@/components/ui/toaster"
+import { getAppUrl } from "@/lib/env";
 
 
 export const metadata: Metadata = {
-  title: "MY TV LIST",
+  metadataBase: new URL(getAppUrl()),
+  title: { default: "MY TV LIST", template: "%s | MY TV LIST" },
   description: "Your personal TV and movie tracking platform with community forums",
+  applicationName: "MY TV LIST",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: "MY TV LIST",
+    title: "MY TV LIST",
+    description: "Discover movies and TV shows, build a watchlist, and join community discussions.",
+    url: "/",
+  },
+  twitter: {
+    card: "summary",
+    title: "MY TV LIST",
+    description: "Discover movies and TV shows, build a watchlist, and join community discussions.",
+  },
   icons: {
     icon: [{ url: "/my-tv-list-favicon.svg", type: "image/svg+xml" }],
     shortcut: [{ url: "/my-tv-list-favicon.svg", type: "image/svg+xml" }],

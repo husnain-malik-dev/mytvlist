@@ -1,6 +1,7 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { createUploadthing, type FileRouter } from "uploadthing/next";
 import { UploadThingError } from "uploadthing/server";
+import { consumeRateLimit, rateLimits } from "@/lib/rate-limit";
 
 const f = createUploadthing();
 
@@ -14,6 +15,7 @@ export const ourFileRouter = {
 
       // If you throw, the user will not be able to upload
       if (!user) throw new UploadThingError("please log in");
+      await consumeRateLimit(rateLimits.upload, user.id);
 
       // Whatever is returned here is accessible in onUploadComplete as `metadata`
       return { userId: user.id };

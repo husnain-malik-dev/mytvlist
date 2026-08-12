@@ -15,8 +15,7 @@ import {
 import { Menu } from "lucide-react";
 import {
   SignInButton,
-  SignedIn,
-  SignedOut,
+  Show,
   UserButton,
 } from "@clerk/nextjs";
 import { currentUser } from "@clerk/nextjs/server";
@@ -78,7 +77,7 @@ async function Header() {
               <MobileSearch />
             </div>
 
-            <SignedOut>
+            <Show when="signed-out">
               <SignInButton>
                 <Button
                   variant="outline"
@@ -87,11 +86,11 @@ async function Header() {
                   Sign in
                 </Button>
               </SignInButton>
-            </SignedOut>
+            </Show>
 
-            <SignedIn>
+            <Show when="signed-in">
               <UserButton />
-            </SignedIn>
+            </Show>
           </nav>
         </div>
 

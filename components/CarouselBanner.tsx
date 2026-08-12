@@ -121,8 +121,9 @@ function CarouselBanner({ movies }: { movies: Movie[] }) {
         </div>
       </div>
 
-      <div className="absolute bottom-8 left-4 right-4 z-10 flex items-center justify-between sm:left-6 sm:right-6 lg:left-10 lg:right-10">
-        <div className="flex items-center gap-2" aria-label="Hero slides">
+      <div className="pointer-events-none absolute inset-x-0 bottom-8 z-10">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 sm:px-6 lg:px-10">
+        <div className="pointer-events-auto flex items-center gap-2" aria-label="Hero slides">
           {movies.map((movie, index) => (
             <button
               key={movie.id}
@@ -137,7 +138,7 @@ function CarouselBanner({ movies }: { movies: Movie[] }) {
           ))}
         </div>
 
-        <div className="hidden items-center gap-2 sm:flex">
+        <div className="pointer-events-auto hidden items-center gap-2 sm:flex">
           <button
             type="button"
             onClick={scrollPrev}
@@ -154,6 +155,7 @@ function CarouselBanner({ movies }: { movies: Movie[] }) {
           >
             <ArrowRight className="h-4 w-4" />
           </button>
+        </div>
         </div>
       </div>
     </section>

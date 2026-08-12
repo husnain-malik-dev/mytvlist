@@ -13,8 +13,8 @@ import { getShowById } from "@/lib/getMovies";
 import type { MediaType } from "@/lib/routes";
 
 type PageProps = {
-  params: { id: string };
-  searchParams?: { page?: string | string[] };
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ page?: string | string[] }>;
 };
 
 const PAGE_SIZE = 12;
@@ -53,11 +53,12 @@ async function loadWatchlistEntry(userList: {
 }
 
 async function Page({ params, searchParams }: PageProps) {
+  const [resolvedParams, resolvedSearchParams] = await Promise.all([params, searchParams]);
   const [viewer, profileUser] = await Promise.all([
     currentUser(),
     prisma.user.findFirst({
       where: {
-        OR: [{ userName: params.id }, { id: params.id }],
+        OR: [{ userName: resolvedParams.id }, { id: resolvedParams.id }],
       },
       select: {
         id: true,
@@ -68,12 +69,12 @@ async function Page({ params, searchParams }: PageProps) {
   ]);
 
   const isOwnProfile =
-    !!viewer && (params.id === viewer.id || params.id === viewer.username);
+    !!viewer && (resolvedParams.id === viewer.id || resolvedParams.id === viewer.username);
   const user = profileUser || (isOwnProfile ? (await getAuthenticatedDatabaseUser()).databaseUser : null);
 
   if (!user) notFound();
 
-  const page = parsePage(searchParams?.page);
+  const page = parsePage(resolvedSearchParams?.page);
   const skip = (page - 1) * PAGE_SIZE;
   const where = { userId: user.id };
 
@@ -107,9 +108,9 @@ async function Page({ params, searchParams }: PageProps) {
   const entries = await Promise.all(userLists.map(loadWatchlistEntry));
   const total = summary._count;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const profilePath = `/my-list/${encodeURIComponent(params.id)}`;
+  const profilePath = `/my-list/${encodeURIComponent(resolvedParams.id)}`;
   const viewerId = viewer?.id || "";
-  const displayName = user.userName || params.id;
+  const displayName = user.userName || resolvedParams.id;
   const profileImageUrl = user.imageUrl || (isOwnProfile ? viewer?.imageUrl : null);
   const movieCount = distribution.find((item) => item.mediaType === "movie")?._count || 0;
   const tvCount = distribution.find((item) => item.mediaType === "tv")?._count || 0;

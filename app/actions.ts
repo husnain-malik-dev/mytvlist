@@ -12,10 +12,14 @@ import {
   FORUM_BODY_MAX_LENGTH,
   FORUM_MAX_REPLY_DEPTH,
   FORUM_REPLY_MAX_LENGTH,
+  FORUM_REPORT_REASONS,
   FORUM_TITLE_MAX_LENGTH,
   normalizeForumText,
   type ForumActionResult,
 } from "@/lib/forum";
+import { logger } from "@/lib/logger";
+import { isAdmin } from "@/lib/env";
+import { consumeRateLimit, RateLimitError, rateLimits } from "@/lib/rate-limit";
 
 const listActionSchema = z.object({
   mediaType: z.enum(["movie", "tv"]),
@@ -72,7 +76,10 @@ function forumFailure(error: unknown, fallback: string): ForumActionResult {
     }
     return { ok: false, message: "Please check the highlighted fields.", fieldErrors };
   }
-  console.error(fallback, error);
+  if (error instanceof RateLimitError) {
+    return { ok: false, message: `You're doing that too quickly. Try again in ${error.retryAfter} seconds.` };
+  }
+  logger.error("forum_action_failed", error, { fallback });
   return { ok: false, message: fallback };
 }
 
@@ -97,6 +104,7 @@ export async function handleAddToListAction(formData: FormData): Promise<void> {
   const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
 
   try {
+    await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
     const payload = addToListSchema.parse({
       mediaType: getFormString(formData, "mediaType"),
       showId: getFormString(formData, "showId"),
@@ -123,7 +131,7 @@ export async function handleAddToListAction(formData: FormData): Promise<void> {
     revalidatePath(`/my-list/${getUserProfileIdentifier(clerkUser)}`);
   } catch (error) {
     if (isRedirectError(error)) throw error;
-    console.error("Error adding to list:", error);
+    logger.error("watchlist_add_failed", error, { userId: databaseUser.id });
     throw new Error("Failed to add to list");
   }
 }
@@ -132,6 +140,7 @@ export async function handleDeleteFromListAction(formData: FormData): Promise<vo
   const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
 
   try {
+    await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
     const payload = listActionSchema.parse({
       mediaType: getFormString(formData, "mediaType"),
       showId: getFormString(formData, "showId"),
@@ -150,7 +159,7 @@ export async function handleDeleteFromListAction(formData: FormData): Promise<vo
     redirect(`/my-list/${profile}`);
   } catch (error) {
     if (isRedirectError(error)) throw error;
-    console.error("Error deleting from list:", error);
+    logger.error("watchlist_delete_failed", error, { userId: databaseUser.id });
     throw new Error("Failed to delete from list");
   }
 }
@@ -158,6 +167,7 @@ export async function handleDeleteFromListAction(formData: FormData): Promise<vo
 export async function createForumPost(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.post, databaseUser.id);
     const title = z.string().trim().min(3).max(FORUM_TITLE_MAX_LENGTH).parse(getFormString(formData, "title"));
     const bodyText = z.string().trim().min(1).max(FORUM_BODY_MAX_LENGTH).parse(getFormString(formData, "bodyText"));
     const imageUrl = validateImageUrl(getFormString(formData, "imageUrl"));
@@ -185,6 +195,7 @@ export async function createForumPost(formData: FormData): Promise<ForumActionRe
 export async function editForumPost(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.post, databaseUser.id);
     const postId = postIdSchema.parse(getFormString(formData, "postId"));
     const title = z.string().trim().min(3).max(FORUM_TITLE_MAX_LENGTH).parse(getFormString(formData, "title"));
     const bodyText = z.string().trim().min(1).max(FORUM_BODY_MAX_LENGTH).parse(getFormString(formData, "bodyText"));
@@ -207,6 +218,7 @@ export async function editForumPost(formData: FormData): Promise<ForumActionResu
 export async function deleteForumPost(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.post, databaseUser.id);
     const postId = postIdSchema.parse(getFormString(formData, "postId"));
     const post = await prisma.post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
     if (!post || post.userId !== databaseUser.id || post.deletedAt) return { ok: false, message: "You cannot delete this discussion." };
@@ -223,6 +235,7 @@ export async function deleteForumPost(formData: FormData): Promise<ForumActionRe
 export async function createForumReply(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.reply, databaseUser.id);
     const postId = postIdSchema.parse(getFormString(formData, "postId"));
     const text = z.string().trim().min(1).max(FORUM_REPLY_MAX_LENGTH).parse(getFormString(formData, "text"));
     const parentIdValue = getFormString(formData, "parentId");
@@ -257,6 +270,7 @@ export async function createForumReply(formData: FormData): Promise<ForumActionR
 export async function editForumReply(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.reply, databaseUser.id);
     const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
     const text = z.string().trim().min(1).max(FORUM_REPLY_MAX_LENGTH).parse(getFormString(formData, "text"));
     const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
@@ -273,6 +287,7 @@ export async function editForumReply(formData: FormData): Promise<ForumActionRes
 export async function deleteForumReply(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.reply, databaseUser.id);
     const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
     const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
     if (!comment || comment.userId !== databaseUser.id || comment.deletedAt || !comment.postId) return { ok: false, message: "You cannot delete this reply." };
@@ -288,6 +303,7 @@ export async function deleteForumReply(formData: FormData): Promise<ForumActionR
 async function voteOnContent(formData: FormData, kind: "post" | "comment"): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.vote, databaseUser.id);
     const value = z.coerce.number().int().min(-1).max(1).parse(getFormString(formData, "value"));
     if (kind === "post") {
       const postId = postIdSchema.parse(getFormString(formData, "postId"));
@@ -330,4 +346,57 @@ export async function votePost(formData: FormData) {
 
 export async function voteComment(formData: FormData) {
   return voteOnContent(formData, "comment");
+}
+
+export async function reportForumContent(formData: FormData): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.report, databaseUser.id);
+    const target = z.enum(["post", "comment"]).parse(getFormString(formData, "target"));
+    const targetId = target === "post"
+      ? postIdSchema.parse(getFormString(formData, "targetId"))
+      : commentIdSchema.parse(getFormString(formData, "targetId"));
+    const reason = z.enum(FORUM_REPORT_REASONS).parse(getFormString(formData, "reason"));
+    const details = z.string().trim().max(500).parse(getFormString(formData, "details"));
+
+    if (target === "post") {
+      const post = await prisma.post.findUnique({ where: { id: targetId }, select: { id: true, userId: true, deletedAt: true } });
+      if (!post || post.deletedAt) return { ok: false, message: "This discussion is no longer available." };
+      if (post.userId === databaseUser.id) return { ok: false, message: "You cannot report your own discussion." };
+      await prisma.moderationReport.upsert({
+        where: { reporterId_postId: { reporterId: databaseUser.id, postId: targetId } },
+        create: { reporterId: databaseUser.id, postId: targetId, reason, details: details || null },
+        update: { reason, details: details || null, status: "OPEN", resolvedAt: null },
+      });
+    } else {
+      const comment = await prisma.comment.findUnique({ where: { id: targetId }, select: { id: true, userId: true, deletedAt: true } });
+      if (!comment || comment.deletedAt) return { ok: false, message: "This reply is no longer available." };
+      if (comment.userId === databaseUser.id) return { ok: false, message: "You cannot report your own reply." };
+      await prisma.moderationReport.upsert({
+        where: { reporterId_commentId: { reporterId: databaseUser.id, commentId: targetId } },
+        create: { reporterId: databaseUser.id, commentId: targetId, reason, details: details || null },
+        update: { reason, details: details || null, status: "OPEN", resolvedAt: null },
+      });
+    }
+
+    logger.warn("forum_content_reported", { reporterId: databaseUser.id, target, targetId, reason });
+    return { ok: true };
+  } catch (error) {
+    return forumFailure(error, "We couldn't submit that report.");
+  }
+}
+
+export async function resolveModerationReport(formData: FormData): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    if (!isAdmin(databaseUser.id)) return { ok: false, message: "Administrator access is required." };
+    const reportId = z.string().cuid().parse(getFormString(formData, "reportId"));
+    const status = z.enum(["RESOLVED", "DISMISSED"]).parse(getFormString(formData, "status"));
+    await prisma.moderationReport.update({ where: { id: reportId }, data: { status, resolvedAt: new Date() } });
+    revalidatePath("/admin/moderation");
+    logger.info("moderation_report_resolved", { reportId, status, adminId: databaseUser.id });
+    return { ok: true };
+  } catch (error) {
+    return forumFailure(error, "We couldn't update that report.");
+  }
 }

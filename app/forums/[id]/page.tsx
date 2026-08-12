@@ -9,6 +9,7 @@ import { ForumPostEditor } from "@/components/ForumPostEditor";
 import { ForumReplies } from "@/components/ForumReplies";
 import { ForumReplyComposer } from "@/components/ForumReplyComposer";
 import { ForumVoteButtons } from "@/components/ForumVoteButtons";
+import { ForumReportDialog } from "@/components/ForumReportDialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { getForumReplies } from "@/lib/forum-data";
@@ -18,10 +19,11 @@ import { getTitlePath } from "@/lib/routes";
 
 const rules = ["Remember the human", "Be kind and specific", "Use spoiler warnings when needed", "Search before starting a duplicate discussion"];
 
-export default async function ForumDetailPage({ params }: { params: { id: string } }) {
+export default async function ForumDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const user = await currentUser();
   const post = await prisma.post.findUnique({
-    where: { id: params.id },
+    where: { id },
     select: {
       id: true, title: true, bodyText: true, textContent: true, imageString: true,
       linkedMediaType: true, linkedMediaId: true, linkedMediaTitle: true, linkedMediaPoster: true,
@@ -60,7 +62,7 @@ export default async function ForumDetailPage({ params }: { params: { id: string
             {!post.deletedAt && post.linkedMediaTitle && post.linkedMediaType && post.linkedMediaId && <Link href={getTitlePath(post.linkedMediaType as "movie" | "tv", post.linkedMediaTitle, post.linkedMediaId)} className="mt-5 inline-flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/10 p-2.5 text-sm font-semibold text-primary hover:bg-primary/15">{post.linkedMediaPoster ? <Image src={getImagePath(post.linkedMediaPoster, false, "w185")} alt="" width={32} height={44} className="h-11 w-8 rounded object-cover" /> : <Sparkles className="ml-1 h-5 w-5" />}<span>{post.linkedMediaTitle}</span><ArrowUpRight className="h-4 w-4" /></Link>}
             {!post.deletedAt && post.imageString && <div className="mt-6 overflow-hidden rounded-xl border border-border"><Image src={post.imageString} alt="Discussion attachment" width={1200} height={650} className="max-h-[560px] w-full object-cover" priority /></div>}
 
-            <div className="mt-7 flex flex-wrap items-center gap-4 border-t border-border pt-4 text-sm text-muted-foreground"><ForumVoteButtons target="post" targetId={post.id} initialScore={post.score} initialVote={viewerVote} /><span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />{post._count.comments} {post._count.comments === 1 ? "reply" : "replies"}</span></div>
+            <div className="mt-7 flex flex-wrap items-center gap-4 border-t border-border pt-4 text-sm text-muted-foreground"><ForumVoteButtons target="post" targetId={post.id} initialScore={post.score} initialVote={viewerVote} /><span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />{post._count.comments} {post._count.comments === 1 ? "reply" : "replies"}</span>{!isOwner && !post.deletedAt && <ForumReportDialog target="post" targetId={post.id} />}</div>
           </div>
         </Card>
 

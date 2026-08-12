@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSearchedMulti } from "@/lib/getMovies";
 import { SearchSuggestion } from "@/typings";
+import { consumeRateLimit, getRequestIdentifier, RateLimitError, rateLimits } from "@/lib/rate-limit";
+import { logger } from "@/lib/logger";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -21,6 +23,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    await consumeRateLimit(rateLimits.search, getRequestIdentifier(request));
     const results = await getSearchedMulti(query);
     const suggestions: SearchSuggestion[] = results
       .filter(
@@ -45,7 +48,10 @@ export async function GET(request: NextRequest) {
       },
     );
   } catch (error) {
-    console.error("Search suggestions failed:", error);
+    if (error instanceof RateLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 429, headers: { "Retry-After": String(error.retryAfter) } });
+    }
+    logger.error("search_suggestions_failed", error);
     return NextResponse.json(
       { error: "Search suggestions are temporarily unavailable" },
       { status: 502 },

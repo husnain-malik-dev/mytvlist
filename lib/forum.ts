@@ -14,6 +14,8 @@ export type ForumActionResult =
       fieldErrors?: Record<string, string>;
     };
 
+export const FORUM_REPORT_REASONS = ["spam", "harassment", "spoiler", "illegal", "other"] as const;
+
 export type ForumUserSummary = {
   id: string;
   userName: string | null;

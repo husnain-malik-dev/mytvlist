@@ -5,6 +5,7 @@ import {
   ContentSection,
   StaticPageShell,
 } from "@/components/StaticPageShell";
+import { getSupportEmail } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Terms of Use | MY TV LIST",
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function TermsOfUsePage() {
+  const supportEmail = getSupportEmail();
   return (
     <StaticPageShell
       eyebrow="The fine print"
@@ -169,8 +171,7 @@ export default function TermsOfUsePage() {
         <ContentSection title="9. Questions">
           <p>
             If you have a question about these Terms or a problem with the
-            Service, use the support contact made available by the service
-            operator. Please include enough detail for the issue to be found
+            Service, email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>. Please include enough detail for the issue to be found
             without sending passwords or other sensitive information.
           </p>
         </ContentSection>

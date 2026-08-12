@@ -27,6 +27,10 @@ export async function getAuthenticatedDatabaseUser() {
     },
   });
 
+  if (databaseUser.suspendedAt) {
+    throw new Error("This account has been suspended from community actions.");
+  }
+
   return { clerkUser, databaseUser };
 }
 

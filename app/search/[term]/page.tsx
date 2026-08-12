@@ -3,12 +3,13 @@ import { TitleSearchResults } from "@/components/TitleSearchResults";
 import { getSearchedMulti } from "@/lib/getMovies";
 
 type Props = {
-  params: {
+  params: Promise<{
     term: string;
-  };
+  }>;
 };
 
-async function SearchPage({ params: { term } }: Props) {
+async function SearchPage({ params }: Props) {
+  const { term } = await params;
   if (!term) notFound();
 
   let termToUse: string;

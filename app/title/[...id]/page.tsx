@@ -12,7 +12,7 @@ import getImagePath from "@/lib/getImagePath";
 import { MediaType } from "@/lib/routes";
 import { ShowCredits, ShowDetails } from "../../../typings";
 
-type PageProps = { params: { id: string[] } };
+type PageProps = { params: Promise<{ id: string[] }> };
 
 function formatRuntime(totalMinutes?: number) {
   if (!totalMinutes) return null;
@@ -29,9 +29,10 @@ function getPeople(credits: ShowCredits, jobs: string[]) {
 }
 
 export default async function TitlePage({ params }: PageProps) {
-  const [mediaTypeParam, encodedTitle, showId] = params.id;
+  const { id } = await params;
+  const [mediaTypeParam, encodedTitle, showId] = id;
   if (
-    params.id.length !== 3 ||
+    id.length !== 3 ||
     (mediaTypeParam !== "movie" && mediaTypeParam !== "tv") ||
     !showId ||
     !/^\d+$/.test(showId)
