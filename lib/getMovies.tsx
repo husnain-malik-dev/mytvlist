@@ -9,6 +9,13 @@ interface TMDBOptions {
   additionalParams?: Record<string, string>;
 }
 
+export type ShowPageData = {
+  details: ShowDetails;
+  credits: ShowCredits;
+  similar: SearchResults;
+  recommendations: SearchResults;
+};
+
 class TMDBClient {
   private baseURL: string;
   private apiKey: string;
@@ -147,6 +154,33 @@ class TMDBClient {
     return data as ShowDetails;
   }
 
+  async getShowPageData(mediaType: MediaType, externalId: string): Promise<ShowPageData> {
+    validateShowId(externalId);
+    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}`, {
+      cacheTime: 60 * 60 * 24,
+      additionalParams: {
+        append_to_response: "credits,similar,recommendations",
+      },
+    });
+
+    if (!isRecord(data)) {
+      throw new Error("TMDB returned invalid show data");
+    }
+
+    const details = data as unknown as ShowDetails & {
+      credits?: ShowCredits;
+      similar?: SearchResults;
+      recommendations?: SearchResults;
+    };
+
+    return {
+      details,
+      credits: details.credits ?? { cast: [], crew: [] },
+      similar: toSearchResults(details.similar ?? { results: [] }),
+      recommendations: toSearchResults(details.recommendations ?? { results: [] }),
+    };
+  }
+
   async getShowCredits(mediaType: MediaType, externalId: string): Promise<ShowCredits> {
     validateShowId(externalId);
     const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}/credits`);
@@ -234,6 +268,7 @@ export const getTrendingTv = tmdbClient.getTrendingTv.bind(tmdbClient);
 export const getTopRatedTv = tmdbClient.getTopRatedTv.bind(tmdbClient);
 export const getPopularTv = tmdbClient.getPopularTv.bind(tmdbClient);
 export const getShowById = tmdbClient.getShowById.bind(tmdbClient);
+export const getShowPageData = tmdbClient.getShowPageData.bind(tmdbClient);
 export const getShowCredits = tmdbClient.getShowCredits.bind(tmdbClient);
 export const getSimilarShows = tmdbClient.getSimilarShows.bind(tmdbClient);
 export const getRecommendations = tmdbClient.getRecommendations.bind(tmdbClient);

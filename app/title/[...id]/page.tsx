@@ -1,32 +1,35 @@
-import React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import ShowDetailSlider from "../../../components/ShowDetailSlider";
-import AddToListBtn from "../../../components/AddToListBtn";
-import {
-  getShowById,
-  getShowCredits,
-  getSimilarShows,
-  getRecommendations,
-} from "@/lib/getMovies";
-import getImagePath from "@/lib/getImagePath";
-import { Star } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import dayjs from "dayjs";
+import { ArrowLeft, CalendarDays, Clock3, Film, Star, Tv } from "lucide-react";
 import { currentUser } from "@clerk/nextjs/server";
-import { handleAddToListAction } from "@/app/actions";
-import { ShowDetails, ShowCredits } from "../../../typings";
 import prisma from "../../db/prisma";
+import ShowDetailSlider from "../../../components/ShowDetailSlider";
+import TitleListForm from "@/components/TitleListForm";
+import { getShowPageData } from "@/lib/getMovies";
+import getImagePath from "@/lib/getImagePath";
 import { MediaType } from "@/lib/routes";
+import { ShowCredits, ShowDetails } from "../../../typings";
 
-async function Page({ params }: { params: { id: string[] } }) {
-  const [mediaTypeParam, , showId] = params.id;
+type PageProps = { params: { id: string[] } };
+
+function formatRuntime(totalMinutes?: number) {
+  if (!totalMinutes) return null;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h${minutes ? ` ${minutes}m` : ""}`;
+}
+
+function getPeople(credits: ShowCredits, jobs: string[]) {
+  return credits.crew
+    .filter((person) => jobs.includes(person.job))
+    .map((person) => person.name)
+    .filter((name, index, people) => people.indexOf(name) === index);
+}
+
+export default async function TitlePage({ params }: PageProps) {
+  const [mediaTypeParam, encodedTitle, showId] = params.id;
   if (
     params.id.length !== 3 ||
     (mediaTypeParam !== "movie" && mediaTypeParam !== "tv") ||
@@ -37,225 +40,158 @@ async function Page({ params }: { params: { id: string[] } }) {
   }
 
   const mediaType = mediaTypeParam as MediaType;
+  let pageData: Awaited<ReturnType<typeof getShowPageData>>;
+  let user: Awaited<ReturnType<typeof currentUser>>;
 
-  const [dataResult, creditsResult, similarResult, recommendationsResult] = await Promise.allSettled([
-    getShowById(mediaType, showId),
-    getShowCredits(mediaType, showId),
-    getSimilarShows(mediaType, showId),
-    getRecommendations(mediaType, showId),
-  ]);
+  try {
+    [pageData, user] = await Promise.all([
+      getShowPageData(mediaType, showId),
+      currentUser(),
+    ]);
+  } catch {
+    notFound();
+  }
 
-  if (dataResult.status === "rejected") notFound();
-
-  const data: ShowDetails = dataResult.value;
-  const credits: ShowCredits =
-    creditsResult.status === "fulfilled"
-      ? creditsResult.value
-      : { cast: [], crew: [] };
-  const similar =
-    similarResult.status === "fulfilled"
-      ? similarResult.value
-      : { page: 1, results: [], total_pages: 0, total_results: 0 };
-  const recommendations =
-    recommendationsResult.status === "fulfilled"
-      ? recommendationsResult.value
-      : { page: 1, results: [], total_pages: 0, total_results: 0 };
-
-  const firstSeason = data?.seasons?.find(
-    (season) => season.season_number === 1
-  );
-  const releaseDate = data.release_date || firstSeason?.air_date;
-  const director = credits.crew?.filter((f) => f.job === "Director");
-  const writer = credits?.crew?.filter(
-    (f) => f.job === "Screenplay" || f.job === "Story" || f.job === "Writer"
-  );
-  const toHoursAndMinutes = (totalMinutes: number) => {
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    return `${hours}h${minutes > 0 ? ` ${minutes}m` : ""}`;
-  };
-
-  const user = await currentUser();
-  const userId = user?.id || "";
-
-  const userRating = userId
+  const data: ShowDetails = pageData.details;
+  const title = data.title || data.name || decodeURIComponent(encodedTitle || "Untitled");
+  const releaseDate = data.release_date || data.first_air_date;
+  const userRating = user
     ? await prisma.userlist.findUnique({
-      where: {
-        userId_mediaType_showId: {
-          userId,
-          mediaType,
-          showId,
+        where: {
+          userId_mediaType_showId: {
+            userId: user.id,
+            mediaType,
+            showId,
+          },
         },
-      },
-    })
+      })
     : null;
+  const directors = getPeople(pageData.credits, ["Director"]);
+  const writers = getPeople(pageData.credits, ["Screenplay", "Story", "Writer"]);
+  const creators = data.created_by?.map((person) => person.name) ?? [];
+  const runtime = formatRuntime(data.runtime);
+  const typeLabel = mediaType === "movie" ? "Movie" : "TV Series";
 
   return (
-    <>
-      <div className="mb-20 ml-4 sm:ml-7 sm:mr-4">
-        <div className="relative">
-          <div className="sm:h-[300px]">
-            <Image
-              src={getImagePath(data?.backdrop_path, true)}
-              className="hidden h-full w-full object-cover sm:block"
-              alt="Backdrop"
-              width={1920}
-              height={300}
-            />
-          </div>
-          <div className="flex sm:absolute sm:top-20">
-            <div className="mt-28 w-[200px] sm:w-[300px]">
-              <Image
-                src={getImagePath(data?.poster_path, true)}
-                className="h-80 w-full object-cover rounded"
-                alt={`${data?.title || data?.name || "Show"} poster`}
-                width={300}
-                height={450}
-              />
-              <form action={handleAddToListAction}>
-                <input type="hidden" name="mediaType" value={mediaType} />
-                <input type="hidden" name="showId" value={showId} />
-                <AddToListBtn />
-                <div className="mt-2 w-full gap-1 rounded-xl">
-                  <Select
-                    name="showRating"
-                    defaultValue={userRating?.showRating?.toString() || ""}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="1">(1) Appalling</SelectItem>
-                      <SelectItem value="2">(2) Horrible</SelectItem>
-                      <SelectItem value="3">(3) Very Bad</SelectItem>
-                      <SelectItem value="4">(4) Bad</SelectItem>
-                      <SelectItem value="5">(5) Average</SelectItem>
-                      <SelectItem value="6">(6) Fine</SelectItem>
-                      <SelectItem value="7">(7) Good</SelectItem>
-                      <SelectItem value="8">(8) Very Good</SelectItem>
-                      <SelectItem value="9">(9) Great</SelectItem>
-                      <SelectItem value="10">(10) Masterpiece</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </form>
-            </div>
-            <div className="mt-28 ml-4 flex flex-col gap-3 sm:mt-56 flex-1">
-              <h1 className="text-2xl font-bold">
-                {data?.title || data?.name}
-              </h1>
-              <p className="text-neutral-400">{data?.tagline}</p>
-              <div className="flex flex-row gap-2 items-center">
-                <Star />
-                <span className="text-xl sm:text-2xl font-bold">
-                  {data?.vote_average}
-                </span>
-                <span className="text-xl">({data?.vote_count}) views</span>
+    <main className="min-h-screen bg-background pb-20">
+      <section className="relative overflow-hidden pt-[72px]">
+        <div className="absolute inset-x-0 top-0 h-[560px] sm:h-[620px]">
+          <Image
+            src={getImagePath(data.backdrop_path, false, "w1280")}
+            alt=""
+            fill
+            priority
+            className="object-cover object-center opacity-45"
+            sizes="100vw"
+          />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,hsl(var(--background))_4%,hsl(var(--background)/0.82)_40%,hsl(var(--background)/0.2)_100%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(0deg,hsl(var(--background))_5%,transparent_72%)]" />
+        </div>
+
+        <div className="relative mx-auto max-w-[1440px] px-4 pb-14 pt-7 sm:px-6 sm:pb-20 lg:px-10">
+          <Link
+            href="/"
+            className="mb-10 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to discovery
+          </Link>
+
+          <div className="grid items-end gap-8 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-12">
+            <div className="hidden md:block">
+              <div className="relative aspect-[2/3] overflow-hidden rounded-2xl border border-white/15 bg-card shadow-2xl shadow-black/30">
+                <Image
+                  src={getImagePath(data.poster_path)}
+                  alt={`${title} poster`}
+                  fill
+                  priority
+                  className="object-cover"
+                  sizes="260px"
+                />
               </div>
-              <span>{data?.overview}</span>
+            </div>
+
+            <div className="max-w-3xl">
+              <div className="mb-4 flex flex-wrap items-center gap-2 text-xs font-extrabold uppercase tracking-[0.22em] text-primary">
+                {mediaType === "movie" ? <Film className="h-3.5 w-3.5" /> : <Tv className="h-3.5 w-3.5" />}
+                {typeLabel}
+                <span className="h-1 w-1 rounded-full bg-primary/70" />
+                Details
+              </div>
+              <h1 className="font-display text-4xl font-extrabold leading-[0.98] tracking-[-0.04em] text-foreground sm:text-6xl lg:text-7xl">
+                {title}
+              </h1>
+              {data.tagline && <p className="mt-4 text-base italic text-muted-foreground">{data.tagline}</p>}
+
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm font-semibold text-muted-foreground">
+                {releaseDate && (
+                  <span className="flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-primary" />
+                    {dayjs(releaseDate).format("MMM D, YYYY")}
+                  </span>
+                )}
+                {runtime && (
+                  <span className="flex items-center gap-2">
+                    <Clock3 className="h-4 w-4 text-primary" />
+                    {runtime}
+                  </span>
+                )}
+                <span className="flex items-center gap-2 text-primary">
+                  <Star className="h-4 w-4 fill-current" />
+                  {data.vote_average.toFixed(1)}
+                  <span className="text-muted-foreground">({data.vote_count.toLocaleString()})</span>
+                </span>
+              </div>
+
+              <p className="mt-6 max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base">
+                {data.overview || "No overview is available for this title yet."}
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <TitleListForm
+                  mediaType={mediaType}
+                  showId={showId}
+                  currentRating={userRating?.showRating}
+                />
+              </div>
             </div>
           </div>
         </div>
+      </section>
 
-        <div className="divide-y-4 gap-4 flex flex-col mt-4 mr-2 sm:mt-96 md:mt-80">
-          <div className="flex flex-row gap-4 sm:gap-10 md:gap-20 justify-between items-center md:justify-start">
-            <span className="font-bold text-base sm:text-xl md:text-2xl">
-              Status: {data?.status}
-            </span>
-            <span className="font-bold text-base sm:text-xl md:text-2xl">
-              {data?.runtime
-                ? `Runtime: ${toHoursAndMinutes(data?.runtime)}`
-                : `Episodes: ${data?.number_of_episodes}`}
-            </span>
-            <span className="font-bold text-base sm:text-xl md:text-2xl">
-              Released:{" "}
-              {releaseDate ? dayjs(releaseDate).format("MMM D, YYYY") : "Unknown"}
-            </span>
-          </div>
-          <div className="flex-wrap">
-            <span className="font-bold text-base sm:text-xl md:text-2xl">
-              Genres:
-            </span>{" "}
-            {data?.genres.map((genre, i) => (
-              <span key={genre.id} className="ml-2">
-                {genre.name}
-                {data?.genres.length - 1 !== i && ", "}
-              </span>
-            ))}
-          </div>
-
-          {director?.length > 0 && (
-            <div className="">
-              <span className="font-bold text-base sm:text-xl md:text-2xl">
-                Director:{" "}
-              </span>
-              <span>
-                {director?.map((d, i) => (
-                  <span key={i} className="ml-2">
-                    {d.name}
-                    {director.length - 1 !== i && ", "}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
-
-          {writer?.length > 0 && (
-            <div>
-              <span className="font-bold text-base sm:text-xl md:text-2xl">
-                Writer:{" "}
-              </span>
-              <span>
-                {writer?.map((d, i) => (
-                  <span key={i} className="ml-2">
-                    {d.name}
-                    {writer.length - 1 !== i && ", "}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
-
-          {(data?.created_by?.length ?? 0) > 0 && (
-            <div>
-              <span className="font-bold text-base sm:text-xl md:text-2xl">
-                Creator:{" "}
-              </span>
-              <span className="text">
-                {data?.created_by?.map((d, i) => (
-                  <span key={i} className="ml-2">
-                    {d.name}
-                    {(data?.created_by?.length ?? 0) - 1 !== i && ", "}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-8">
-          <ShowDetailSlider
-            rowID={1}
-            title={"Top Cast"}
-            movies={credits?.cast}
-            likeBtn={true}
-          />
-          <ShowDetailSlider
-            rowID={2}
-            title={"Similar"}
-            movies={similar.results}
-            likeBtn={false}
-          />
-          <ShowDetailSlider
-            rowID={3}
-            title={"Recommendation"}
-            movies={recommendations.results}
-            likeBtn={false}
+      <section className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <div className="grid gap-4 border-y border-border/70 py-6 text-sm md:grid-cols-2 lg:grid-cols-4">
+          <InfoItem label="Status" value={data.status || "Unknown"} />
+          <InfoItem label={mediaType === "movie" ? "Runtime" : "Episodes"} value={runtime || data.number_of_episodes?.toString() || "Unknown"} />
+          <InfoItem label="Genres" value={data.genres.map((genre) => genre.name).join(" · ") || "Unknown"} />
+          <InfoItem
+            label={mediaType === "movie" ? "Director" : "Creator"}
+            value={(mediaType === "movie" ? directors : creators).join(" · ") || "Unknown"}
           />
         </div>
-      </div>
-    </>
+
+        {(writers.length > 0 || (mediaType === "tv" && creators.length > 0)) && (
+          <div className="flex flex-wrap gap-x-8 gap-y-2 border-b border-border/70 py-5 text-sm text-muted-foreground">
+            {writers.length > 0 && <span><strong className="text-foreground">Written by:</strong> {writers.join(" · ")}</span>}
+            {mediaType === "tv" && creators.length > 0 && <span><strong className="text-foreground">Created by:</strong> {creators.join(" · ")}</span>}
+          </div>
+        )}
+
+        <div className="pt-8">
+          <ShowDetailSlider rowID={1} title="Top Cast" movies={pageData.credits.cast} likeBtn={false} />
+          <ShowDetailSlider rowID={2} title="Similar titles" movies={pageData.similar.results} likeBtn={false} />
+          <ShowDetailSlider rowID={3} title="You may also like" movies={pageData.recommendations.results} likeBtn={false} />
+        </div>
+      </section>
+    </main>
   );
 }
 
-export default Page;
+function InfoItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="mb-1 text-[10px] font-extrabold uppercase tracking-[0.22em] text-primary">{label}</p>
+      <p className="font-semibold text-foreground/85">{value}</p>
+    </div>
+  );
+}

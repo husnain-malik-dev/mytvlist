@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import GenreDropdown from "./GenreDropdown";
 import SearchInput from "./SearchInput";
-import Logo from '../public/Logo.svg';
+import Logo from "../public/Logo.svg";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Menu } from "lucide-react";
 import {
   SignInButton,
   SignedIn,
@@ -28,75 +28,109 @@ async function Header() {
     : "";
 
   const navigationItems = [
-    { href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in", label: "TV List", hiddenOnMobile: true },
-    { href: "/forums", label: "Forums", hiddenOnMobile: true },
+    {
+      href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in",
+      label: "TV List",
+    },
+    { href: "/forums", label: "Forums" },
   ];
 
   return (
-    <header className="fixed w-full z-20 top-0 flex items-center justify-between p-5 bg-gradient-to-t from-gray-200/0 via-gray-900/25 to-gray-900">
-      <Link href="/" className="mr-10">
-        <Image
-          src={Logo}
-          width={120}
-          height={0}
-          alt="My TV List Logo"
-          className="cursor-pointer invert md:ml-6"
-        />
-      </Link>
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.06] bg-background/75 text-foreground shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-xl">
+      <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+        <Link href="/" aria-label="My TV List home" className="shrink-0">
+          <Image
+            src={Logo}
+            width={112}
+            height={53}
+            alt="My TV List Logo"
+            className="h-9 w-auto dark:invert"
+            priority
+          />
+        </Link>
 
-      <nav className="flex space-x-2 sm:space-x-4 justify-center items-center md:text-lg">
-        {navigationItems.map((item) => (
-          <div key={item.href} className={item.hiddenOnMobile ? "hidden sm:block" : ""}>
-            <Link href={item.href}>{item.label}</Link>
+        <nav className="flex items-center gap-2 sm:gap-3 md:gap-5">
+          <div className="hidden items-center gap-5 text-sm font-semibold text-muted-foreground md:flex">
+            {navigationItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="transition-colors hover:text-foreground"
+              >
+                {item.label}
+              </Link>
+            ))}
+
+            <GenreDropdown />
           </div>
-        ))}
 
-        <div className="hidden sm:block">
-          <GenreDropdown />
-        </div>
+          <div className="hidden w-32 sm:block lg:w-56">
+            <SearchInput />
+          </div>
 
-        <div className="sm:hidden">
-           <MobileDropdown profileIdentifier={profileIdentifier} />
-        </div>
+          <div className="md:hidden">
+            <MobileDropdown profileIdentifier={profileIdentifier} />
+          </div>
 
-        <SearchInput />
+          <SignedOut>
+            <SignInButton>
+              <Button
+                variant="outline"
+                className="h-9 rounded-full border-border/80 px-4 text-xs font-bold"
+              >
+                Sign in
+              </Button>
+            </SignInButton>
+          </SignedOut>
 
-        <SignedOut>
-          <SignInButton>
-            <Button variant="outline" className="rounded-full">Sign in</Button>
-          </SignInButton>
-        </SignedOut>
-
-        <SignedIn>
-          <UserButton />
-        </SignedIn>
-      </nav>
+          <SignedIn>
+            <UserButton />
+          </SignedIn>
+        </nav>
+      </div>
     </header>
   );
 }
 
 export default Header;
 
-async function MobileDropdown({ profileIdentifier }: { profileIdentifier: string }) {
+async function MobileDropdown({
+  profileIdentifier,
+}: {
+  profileIdentifier: string;
+}) {
   const mobileItems = [
-    { href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in", label: "TV List" },
+    {
+      href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in",
+      label: "TV List",
+    },
     { href: "/forums", label: "Forums" },
   ];
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="text-white flex justify-center items-center">
-        <ChevronDown className="ml-1" />
+      <DropdownMenuTrigger
+        aria-label="Open navigation menu"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Menu className="h-4 w-4" />
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent className="sm:hidden">
+      <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuLabel>Explore</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {mobileItems.map((item) => (
           <DropdownMenuItem key={item.href} className="cursor-pointer">
-            <Link href={item.href}>{item.label}</Link>
+            <Link href={item.href} className="w-full">
+              {item.label}
+            </Link>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuItem asChild>
+          <Link href="/" className="flex w-full items-center justify-between">
+            Genres <ChevronDown className="h-3.5 w-3.5" />
+          </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

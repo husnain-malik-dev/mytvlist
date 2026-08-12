@@ -1,7 +1,7 @@
 "use client";
 
 import * as z from "zod";
-
+import { Search } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Form, FormControl, FormField, FormItem } from "@/components/ui/form";
@@ -14,25 +14,22 @@ const formSchema = z.object({
 
 function SearchInput() {
   const router = useRouter();
-
-  // 1. Define your form.
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      input: "",
-    },
+    defaultValues: { input: "" },
   });
 
-  // 2. Define a submit handler.
   function onSubmit(values: z.infer<typeof formSchema>) {
-    // Do something with the form values.
-    // ✅ This will be type-safe and validated.
     router.push(`/search/${encodeURIComponent(values.input.trim())}`);
   }
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="relative w-full">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+        />
         <FormField
           control={form.control}
           name="input"
@@ -43,7 +40,8 @@ function SearchInput() {
                   type="search"
                   maxLength={50}
                   aria-label="Search movies and TV shows"
-                  placeholder="Search..."
+                  placeholder="Search titles"
+                  className="h-9 border-border/70 bg-secondary/60 pl-9 pr-3 text-xs placeholder:text-muted-foreground/80 focus-visible:ring-primary"
                   {...field}
                 />
               </FormControl>

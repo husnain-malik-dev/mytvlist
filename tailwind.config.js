@@ -18,6 +18,10 @@ module.exports = withUt({
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
+      },
       flex: {
         full: "0 0 100%",
       },

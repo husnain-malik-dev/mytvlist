@@ -76,6 +76,7 @@ export interface ShowDetails {
   runtime?: number;
   number_of_episodes?: number;
   release_date?: string;
+  first_air_date?: string;
   seasons?: Season[];
   genres: Genre[];
   created_by?: Crew[];

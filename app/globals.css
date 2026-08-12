@@ -3,152 +3,110 @@
 @tailwind utilities;
 
 @layer base {
-
   :root {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    --background: 220 24% 97%;
+    --foreground: 228 25% 12%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 0 0% 100%;
+    --card-foreground: 228 25% 12%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 228 25% 12%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary: 45.4 93.4% 47.5%;
+    --primary-foreground: 228 25% 12%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 220 18% 92%;
+    --secondary-foreground: 228 25% 16%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 220 18% 92%;
+    --muted-foreground: 225 12% 42%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 45.4 93.4% 47.5%;
+    --accent-foreground: 228 25% 12%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --border: 220 16% 86%;
+    --input: 220 16% 86%;
+    --ring: 45.4 93.4% 47.5%;
+    --radius: 0.9rem;
   }
-}
 
-@layer base {
+  .dark {
+    --background: 228 28% 7%;
+    --foreground: 220 20% 97%;
+
+    --card: 228 24% 11%;
+    --card-foreground: 220 20% 97%;
+
+    --popover: 228 24% 11%;
+    --popover-foreground: 220 20% 97%;
+
+    --primary: 45.4 93.4% 47.5%;
+    --primary-foreground: 228 28% 7%;
+
+    --secondary: 228 19% 16%;
+    --secondary-foreground: 220 20% 97%;
+
+    --muted: 228 19% 16%;
+    --muted-foreground: 220 11% 67%;
+
+    --accent: 45.4 93.4% 47.5%;
+    --accent-foreground: 228 28% 7%;
+
+    --destructive: 0 62% 36%;
+    --destructive-foreground: 220 20% 97%;
+
+    --border: 228 18% 20%;
+    --input: 228 18% 20%;
+    --ring: 45.4 93.4% 47.5%;
+  }
+
   * {
     @apply border-border;
   }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply bg-background text-foreground;
+    min-width: 320px;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.3);
   }
 }
 
-/* Embla Carousel Styles */
+/* Shared Embla primitives. Individual rails control their responsive slide widths. */
 .embla {
-  position: relative;
   overflow: hidden;
-  width: 100%;
-}
-
-.embla__viewport {
-  overflow: hidden;
-  width: 100%;
-  display: flex;
 }
 
 .embla__container {
   display: flex;
-  align-items: center;
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-  margin-left: -10px;
-  padding-right: 20px; /* Add padding to the right */
+  touch-action: pan-y pinch-zoom;
 }
 
 .embla__slide {
-  position: relative;
-  min-width: calc(100% / 3 - 10px); /* Adjust to show 3 items */
-  padding-left: 10px;
-  margin-right: 20px; /* Add margin to the right */
+  min-width: 0;
 }
 
-.embla__slide__inner {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 
-.embla__slide__img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.embla--vertical {
-  height: 100%;
-  overflow-y: auto;
-}
-
-.embla__container--vertical {
-  display: flex;
-  flex-direction: column;
-}
-
-.embla__slide--vertical {
-  min-height: 200px; /* Adjust this value as needed */
-  margin-bottom: 1rem; /* Adjust this value as needed */
-}
-
-/* Custom style for left alignment on the search page */
-/* .search-carousel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-@media only screen and (min-width: 1000px) {
-  .search-carousel {
-    margin-right: 500px;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
-
-@media only screen and (min-width: 1200px) {
-  .search-carousel {
-    margin-right: 600px;
-  }
-} */
-
-/* 
-:root {
-  --background: 0 0% 100%;
-  --foreground: 222.2 84% 4.9%;
-
-  --card: 0 0% 100%;
-  --card-foreground: 222.2 84% 4.9%;
-
-  --popover: 0 0% 100%;
-  --popover-foreground: 222.2 84% 4.9%;
-
-  --primary: 222.2 47.4% 11.2%;
-  --primary-foreground: 210 40% 98%;
-
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215.4 16.3% 46.9%;
-
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 40% 98%;
-
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 222.2 84% 4.9%;
-
-  --radius: 0.5rem;
-} */

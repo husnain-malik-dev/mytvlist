@@ -29,15 +29,15 @@ const ShowDetailSlider = ({ title, movies, rowID, likeBtn }: ShowDetailSliderPro
 
   return (
     <>
-      <h2 className="text-white font-bold text-base sm:text-xl md:text-2xl py-2">
+      <h2 className="font-display py-2 text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">
         {title}
       </h2>
-      <div className="relative flex items-center group">
+      <div className="group relative flex items-center">
         <button
           type="button"
           onClick={slideLeft}
           aria-label={`Previous ${title}`}
-          className=" left-0 rounded-full absolute opacity-50 hover:opacity-100 cursor-pointer z-10 hidden group-hover:block"
+          className="absolute left-0 z-10 hidden cursor-pointer rounded-full bg-background/80 text-foreground opacity-50 transition hover:opacity-100 group-hover:block"
         >
           <MdChevronLeft size={40} aria-hidden="true" />
         </button>
@@ -53,7 +53,7 @@ const ShowDetailSlider = ({ title, movies, rowID, likeBtn }: ShowDetailSliderPro
           type="button"
           onClick={slideRight}
           aria-label={`Next ${title}`}
-          className="right-0 rounded-full absolute opacity-50 hover:opacity-100 cursor-pointer z-10 hidden group-hover:block"
+          className="absolute right-0 z-10 hidden cursor-pointer rounded-full bg-background/80 text-foreground opacity-50 transition hover:opacity-100 group-hover:block"
         >
           <MdChevronRight size={40} aria-hidden="true" />
         </button>
