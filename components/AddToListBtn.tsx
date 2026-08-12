@@ -1,28 +1,22 @@
 "use client"
 import React from 'react'
-import { useToast } from "./ui/use-toast"
 import { Button } from "./ui/button";
 import { BookmarkPlus } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { useFormStatus } from "react-dom";
 
 function AddToListBtn() {
-    const { toast } = useToast();
     const { isLoaded, userId } = useAuth();
     const router = useRouter();
+    const { pending } = useFormStatus();
 
-    const handleClick = () => {
+    const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
         if (!isLoaded) return; // Ensure auth is loaded
         if (!userId) {
             // Redirect to sign-in page if the user is not logged in
+            event.preventDefault();
             router.push("/sign-in");
-        } else {
-            // Show toast notification if the user is logged in
-            toast({
-                title: "Show Added to the List",
-                description: "Explore your List by going on TV List on navbar",
-            });
         }
     }
 
@@ -32,9 +26,10 @@ function AddToListBtn() {
                 variant={"outline"}
                 className="mt-2 w-full gap-1 rounded-xl"
                 type="submit"
+                disabled={!isLoaded || pending}
                 onClick={handleClick}
             >
-                Add To List <BookmarkPlus />
+                {pending ? "Saving..." : "Add To List"} <BookmarkPlus aria-hidden="true" />
             </Button>
         </div>
     )

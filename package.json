@@ -4,9 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build && tsc --noEmit --skipLibCheck",
+    "build": "npm run prisma:generate && next build && npm run typecheck",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "npm run test:compile && node tests/routes.test.js",
+    "test:compile": "tsc lib/routes.ts lib/getImagePath.ts --target es2020 --module commonjs --outDir .tmp-test --esModuleInterop --skipLibCheck --strict",
+    "typecheck": "tsc --noEmit",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate"
   },
   "dependencies": {
     "@azure/openai": "^1.0.0-beta.8",

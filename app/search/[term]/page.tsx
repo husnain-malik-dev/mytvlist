@@ -6,6 +6,7 @@ import {
   import { notFound } from "next/navigation";
   import getImagePath from "@/lib/getImagePath";
   import { Movie } from "@/typings";
+  import { getTitlePath } from "@/lib/routes";
 
   type Props = {
     params: {
@@ -17,9 +18,18 @@ import {
   async function SearchPage({ params: { term } }: Props) {
     if (!term) notFound();
 
-    const termToUse = decodeURI(term);
+    let termToUse: string;
+    try {
+      termToUse = decodeURIComponent(term).trim();
+    } catch {
+      notFound();
+    }
 
-    const movies = await getSearchedMulti(termToUse);
+    if (termToUse.length < 2 || termToUse.length > 50) notFound();
+
+    const movies = (await getSearchedMulti(termToUse)).filter(
+      (movie) => movie.media_type !== "person",
+    );
     
 
     return (
@@ -30,7 +40,7 @@ import {
           <div className="flex items-center justify-center pb-24 pt-16">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-10">
               {movies.map((movie: Movie) => (
-                <Link key={movie.id} href={`/title/${movie.name ? 'tv' : 'movie'}/${(movie.name ?? movie.title)?.split(" ").join("_")}/${movie.id}`} className="">
+                <Link key={movie.id} href={getTitlePath(movie.name ? "tv" : "movie", movie.name ?? movie.title, movie.id)} className="">
                   <div className="relative">
                     <Image
                       className="min-w-64 max-w-64 h-96 object-cover rounded-lg shadow-lg"
@@ -38,7 +48,7 @@ import {
                         movie.backdrop_path || movie.poster_path,
                         true
                       )}
-                      alt="movie-poster"
+                      alt={`${movie.title || movie.name || "Show"} poster`}
                       width={300}
                       height={400}
                     />

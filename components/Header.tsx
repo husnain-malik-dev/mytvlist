@@ -22,17 +22,13 @@ import { currentUser } from "@clerk/nextjs/server";
 import { Button } from "./ui/button";
 
 async function Header() {
-  let user;
-  try {
-    user = await currentUser();
-  } catch (error) {
-    console.error("Clerk error:", error);
-    user = null;
-  }
-  const userName = user?.username || '';
+  const user = await currentUser();
+  const profileIdentifier = user
+    ? encodeURIComponent(user.username || user.id)
+    : "";
 
   const navigationItems = [
-    { href: userName ? `/my-list/${userName}` : "/sign-in", label: "TV List", hiddenOnMobile: true },
+    { href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in", label: "TV List", hiddenOnMobile: true },
     { href: "/forums", label: "Forums", hiddenOnMobile: true },
   ];
 
@@ -60,7 +56,7 @@ async function Header() {
         </div>
 
         <div className="sm:hidden">
-          <MobileDropdown userName={userName} />
+           <MobileDropdown profileIdentifier={profileIdentifier} />
         </div>
 
         <SearchInput />
@@ -81,9 +77,9 @@ async function Header() {
 
 export default Header;
 
-async function MobileDropdown({ userName }: { userName: string }) {
+async function MobileDropdown({ profileIdentifier }: { profileIdentifier: string }) {
   const mobileItems = [
-    { href: `/my-list/${userName}`, label: "TV List" },
+    { href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in", label: "TV List" },
     { href: "/forums", label: "Forums" },
   ];
 

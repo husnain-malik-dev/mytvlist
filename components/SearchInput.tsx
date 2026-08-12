@@ -27,9 +27,7 @@ function SearchInput() {
   function onSubmit(values: z.infer<typeof formSchema>) {
     // Do something with the form values.
     // ✅ This will be type-safe and validated.
-    console.log(values);
-
-    router.push(`/search/${values.input}`);
+    router.push(`/search/${encodeURIComponent(values.input.trim())}`);
   }
 
   return (
@@ -41,7 +39,13 @@ function SearchInput() {
           render={({ field }) => (
             <FormItem>
               <FormControl>
-                <Input placeholder="Search..." {...field} />
+                <Input
+                  type="search"
+                  maxLength={50}
+                  aria-label="Search movies and TV shows"
+                  placeholder="Search..."
+                  {...field}
+                />
               </FormControl>
             </FormItem>
           )}

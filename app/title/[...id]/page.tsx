@@ -1,4 +1,6 @@
 import React from "react";
+import Image from "next/image";
+import { notFound } from "next/navigation";
 import ShowDetailSlider from "../../../components/ShowDetailSlider";
 import AddToListBtn from "../../../components/AddToListBtn";
 import {
@@ -8,7 +10,7 @@ import {
   getRecommendations,
 } from "@/lib/getMovies";
 import getImagePath from "@/lib/getImagePath";
-import { BookmarkPlus, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -21,20 +23,48 @@ import { currentUser } from "@clerk/nextjs/server";
 import { handleAddToListAction } from "@/app/actions";
 import { ShowDetails, ShowCredits } from "../../../typings";
 import prisma from "../../db/prisma";
+import { MediaType } from "@/lib/routes";
 
-async function Page({ params }: { params: { id: string } }) {
-  const mediaType = params.id[0];
-  const showId = params.id[2];
+async function Page({ params }: { params: { id: string[] } }) {
+  const [mediaTypeParam, , showId] = params.id;
+  if (
+    params.id.length !== 3 ||
+    (mediaTypeParam !== "movie" && mediaTypeParam !== "tv") ||
+    !showId ||
+    !/^\d+$/.test(showId)
+  ) {
+    notFound();
+  }
 
-  const data: ShowDetails = await getShowById(mediaType, showId);
-  const credits: ShowCredits = await getShowCredits(mediaType, showId);
-  const similar = await getSimilarShows(mediaType, showId);
-  const recommendations = await getRecommendations(mediaType, showId);
+  const mediaType = mediaTypeParam as MediaType;
+
+  const [dataResult, creditsResult, similarResult, recommendationsResult] = await Promise.allSettled([
+    getShowById(mediaType, showId),
+    getShowCredits(mediaType, showId),
+    getSimilarShows(mediaType, showId),
+    getRecommendations(mediaType, showId),
+  ]);
+
+  if (dataResult.status === "rejected") notFound();
+
+  const data: ShowDetails = dataResult.value;
+  const credits: ShowCredits =
+    creditsResult.status === "fulfilled"
+      ? creditsResult.value
+      : { cast: [], crew: [] };
+  const similar =
+    similarResult.status === "fulfilled"
+      ? similarResult.value
+      : { page: 1, results: [], total_pages: 0, total_results: 0 };
+  const recommendations =
+    recommendationsResult.status === "fulfilled"
+      ? recommendationsResult.value
+      : { page: 1, results: [], total_pages: 0, total_results: 0 };
 
   const firstSeason = data?.seasons?.find(
-    (season: any) => season.season_number === 1
+    (season) => season.season_number === 1
   );
-  const firstSeasonAirDate = firstSeason?.air_date || "Unknown";
+  const releaseDate = data.release_date || firstSeason?.air_date;
   const director = credits.crew?.filter((f) => f.job === "Director");
   const writer = credits?.crew?.filter(
     (f) => f.job === "Screenplay" || f.job === "Story" || f.job === "Writer"
@@ -48,9 +78,8 @@ async function Page({ params }: { params: { id: string } }) {
   const user = await currentUser();
   const userId = user?.id || "";
 
-  let userRating;
-  try {
-    userRating = await prisma.userlist.findUnique({
+  const userRating = userId
+    ? await prisma.userlist.findUnique({
       where: {
         userId_mediaType_showId: {
           userId,
@@ -58,32 +87,32 @@ async function Page({ params }: { params: { id: string } }) {
           showId,
         },
       },
-    });
-  } catch (error) {
-    console.error("Database error:", error);
-    userRating = null;
-  }
+    })
+    : null;
 
   return (
     <>
       <div className="mb-20 ml-4 sm:ml-7 sm:mr-4">
         <div className="relative">
           <div className="sm:h-[300px]">
-            <img
+            <Image
               src={getImagePath(data?.backdrop_path, true)}
-              className="h-full w-full object-cover hidden sm:block"
+              className="hidden h-full w-full object-cover sm:block"
               alt="Backdrop"
+              width={1920}
+              height={300}
             />
           </div>
           <div className="flex sm:absolute sm:top-20">
             <div className="mt-28 w-[200px] sm:w-[300px]">
-              <img
+              <Image
                 src={getImagePath(data?.poster_path, true)}
                 className="h-80 w-full object-cover rounded"
-                alt="Poster"
+                alt={`${data?.title || data?.name || "Show"} poster`}
+                width={300}
+                height={450}
               />
               <form action={handleAddToListAction}>
-                <input type="hidden" name="userId" value={userId} />
                 <input type="hidden" name="mediaType" value={mediaType} />
                 <input type="hidden" name="showId" value={showId} />
                 <AddToListBtn />
@@ -140,16 +169,14 @@ async function Page({ params }: { params: { id: string } }) {
             </span>
             <span className="font-bold text-base sm:text-xl md:text-2xl">
               Released:{" "}
-              {data?.release_date
-                ? dayjs(data.release_date).format("MMM D, YYYY")
-                : dayjs(firstSeasonAirDate).format("MMM D, YYYY")}
+              {releaseDate ? dayjs(releaseDate).format("MMM D, YYYY") : "Unknown"}
             </span>
           </div>
           <div className="flex-wrap">
             <span className="font-bold text-base sm:text-xl md:text-2xl">
               Genres:
             </span>{" "}
-            {data?.genres.map((genre: any, i: number) => (
+            {data?.genres.map((genre, i) => (
               <span key={genre.id} className="ml-2">
                 {genre.name}
                 {data?.genres.length - 1 !== i && ", "}
@@ -163,7 +190,7 @@ async function Page({ params }: { params: { id: string } }) {
                 Director:{" "}
               </span>
               <span>
-                {director?.map((d: any, i: number) => (
+                {director?.map((d, i) => (
                   <span key={i} className="ml-2">
                     {d.name}
                     {director.length - 1 !== i && ", "}
@@ -179,7 +206,7 @@ async function Page({ params }: { params: { id: string } }) {
                 Writer:{" "}
               </span>
               <span>
-                {writer?.map((d: any, i: number) => (
+                {writer?.map((d, i) => (
                   <span key={i} className="ml-2">
                     {d.name}
                     {writer.length - 1 !== i && ", "}

@@ -1,231 +1,181 @@
 "use server";
 
-import { revalidatePath, unstable_noStore } from "next/cache";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
 import prisma from "./db/prisma";
-import { currentUser } from "@clerk/nextjs/server";
-import { redirect } from 'next/navigation';
-import { JSONContent } from "@tiptap/react";
+import {
+  getAuthenticatedDatabaseUser,
+  getUserProfileIdentifier,
+} from "@/lib/auth";
 
-// Types for better type safety
-interface AddToListData {
-  userId: string;
-  mediaType: string;
-  showId: string;
-  showRating: number;
+const listActionSchema = z.object({
+  mediaType: z.enum(["movie", "tv"]),
+  showId: z.string().regex(/^\d+$/).max(12),
+});
+
+const addToListSchema = listActionSchema.extend({
+  showRating: z.coerce.number().int().min(1).max(10),
+});
+
+const postIdSchema = z.string().uuid();
+
+const imageHosts = new Set([
+  "utfs.io",
+  "image.tmdb.org",
+  "i.ibb.co",
+  "links.papareact.com",
+]);
+
+function getFormString(formData: FormData, name: string) {
+  const value = formData.get(name);
+  return typeof value === "string" ? value : "";
 }
 
-interface DeleteFromListData {
-  userId: string;
-  mediaType: string;
-  showId: string;
+function isRedirectError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    typeof error.digest === "string" &&
+    error.digest.startsWith("NEXT_REDIRECT")
+  );
 }
 
-interface CreatePostData {
-  title: string;
-  imageUrl?: string;
-  jsonContent?: JSONContent;
+function validateImageUrl(value: string) {
+  if (!value || value === "undefined") return undefined;
+
+  const url = z.string().url().max(2048).parse(value);
+
+  if (url.startsWith("https://") && imageHosts.has(new URL(url).hostname)) {
+    return url;
+  }
+
+  throw new Error("Image host is not allowed");
 }
 
-interface AddCommentData {
-  text: string;
-  username: string;
-  postId: string;
-}
+export async function handleAddToListAction(formData: FormData): Promise<void> {
+  const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
 
-// Utility function to ensure user exists
-async function ensureUserExists(userId: string): Promise<void> {
   try {
-    const existingUser = await prisma.user.findUnique({
-      where: { id: userId },
+    const payload = addToListSchema.parse({
+      mediaType: getFormString(formData, "mediaType"),
+      showId: getFormString(formData, "showId"),
+      showRating: getFormString(formData, "showRating"),
     });
 
-    if (!existingUser) {
-      await prisma.user.create({
-        data: {
-          id: userId,
-          email: null,
-          userName: null,
-          imageUrl: null,
-        },
-      });
-    }
-  } catch (error) {
-    console.error("Error ensuring user exists:", error);
-    throw new Error("Failed to verify user");
-  }
-}
-
-// Utility function to get current user with error handling
-async function getCurrentUser() {
-  try {
-    const user = await currentUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-    return user;
-  } catch (error) {
-    console.error("Error getting current user:", error);
-    throw error;
-  }
-}
-
-export const handleAddToListAction = async (formData: FormData): Promise<void> => {
-  try {
-    const userId = formData.get('userId') as string;
-    const mediaType = formData.get('mediaType') as string;
-    const showId = formData.get('showId') as string;
-    const showRating = parseInt(formData.get('showRating') as string, 10);
-
-    if (!userId || !mediaType || !showId || !showRating || showRating < 1 || showRating > 10) {
-      throw new Error("Invalid form data");
-    }
-
-    await ensureUserExists(userId);
-
-    const existingEntry = await prisma.userlist.findUnique({
+    await prisma.userlist.upsert({
       where: {
         userId_mediaType_showId: {
-          userId,
-          mediaType,
-          showId,
+          userId: databaseUser.id,
+          mediaType: payload.mediaType,
+          showId: payload.showId,
         },
       },
+      create: {
+        userId: databaseUser.id,
+        mediaType: payload.mediaType,
+        showId: payload.showId,
+        showRating: payload.showRating,
+      },
+      update: { showRating: payload.showRating },
     });
 
-    if (existingEntry) {
-      await prisma.userlist.update({
-        where: {
-          userId_mediaType_showId: {
-            userId,
-            mediaType,
-            showId,
-          },
-        },
-        data: { showRating },
-      });
-    } else {
-      await prisma.userlist.create({
-        data: {
-          userId,
-          mediaType,
-          showId,
-          showRating,
-        },
-      });
-    }
-
-    const user = await getCurrentUser();
-    revalidatePath(`/my-list/${user.username}`);
+    revalidatePath(`/my-list/${getUserProfileIdentifier(clerkUser)}`);
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     console.error("Error adding to list:", error);
     throw new Error("Failed to add to list");
   }
-};
+}
 
-export const handleDeleteFromListAction = async (formData: FormData): Promise<void> => {
+export async function handleDeleteFromListAction(formData: FormData): Promise<void> {
+  const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
+
   try {
-    const user = await getCurrentUser();
-    const username = user.username;
+    const payload = listActionSchema.parse({
+      mediaType: getFormString(formData, "mediaType"),
+      showId: getFormString(formData, "showId"),
+    });
 
-    const userId = formData.get('userId') as string;
-    const mediaType = formData.get('mediaType') as string;
-    const showId = formData.get('showId') as string;
-
-    if (!userId || !mediaType || !showId) {
-      throw new Error("Invalid form data");
-    }
-
-    await prisma.userlist.delete({
+    await prisma.userlist.deleteMany({
       where: {
-        userId_mediaType_showId: {
-          userId,
-          mediaType,
-          showId,
-        },
+        userId: databaseUser.id,
+        mediaType: payload.mediaType,
+        showId: payload.showId,
       },
     });
 
-    revalidatePath(`/my-list/${username}`);
-    redirect(`/my-list/${username}`);
-  } catch (error: any) {
-    // Re-throw redirect errors (they're handled by Next.js)
-    if (error?.digest?.startsWith('NEXT_REDIRECT')) {
-      throw error;
-    }
+    const profile = getUserProfileIdentifier(clerkUser);
+    revalidatePath(`/my-list/${profile}`);
+    redirect(`/my-list/${profile}`);
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
     console.error("Error deleting from list:", error);
     throw new Error("Failed to delete from list");
   }
-};
+}
 
 export async function createPost(
   { jsonContent }: { jsonContent: string | null },
-  formData: FormData
+  formData: FormData,
 ): Promise<void> {
+  const { databaseUser } = await getAuthenticatedDatabaseUser();
+
   try {
-    const user = await getCurrentUser();
+    const title = z.string().trim().min(1).max(200).parse(getFormString(formData, "title"));
+    const imageUrl = validateImageUrl(getFormString(formData, "imageUrl"));
 
-    const title = formData.get("title") as string;
-    const imageUrl = formData.get("imageUrl") as string | null;
-
-    if (!title?.trim()) {
-      throw new Error("Title is required");
+    if (jsonContent && jsonContent.length > 100_000) {
+      throw new Error("Post content is too large");
     }
 
-    // Only set imageString if imageUrl is a valid URL (not "undefined" or empty)
-    const validImageUrl = imageUrl && imageUrl !== "undefined" && imageUrl.startsWith("http") ? imageUrl : undefined;
+    if (jsonContent) {
+      JSON.parse(jsonContent);
+    }
 
     await prisma.post.create({
       data: {
-        title: title.trim(),
-        imageString: validImageUrl,
-        userId: user.id,
+        title,
+        imageString: imageUrl,
+        userId: databaseUser.id,
         textContent: jsonContent || undefined,
       },
     });
 
     redirect("/forums");
-  } catch (error: any) {
-    // Re-throw redirect errors (they're handled by Next.js)
-    if (error?.digest?.startsWith('NEXT_REDIRECT')) {
-      throw error;
-    }
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
     console.error("Error creating post:", error);
     throw new Error("Failed to create post");
   }
 }
 
-export const addCommentAction = async (formData: FormData): Promise<void> => {
+export async function addCommentAction(formData: FormData): Promise<void> {
+  const { databaseUser } = await getAuthenticatedDatabaseUser();
+
   try {
-    const text = formData.get("text") as string;
-    const c_username = formData.get("username") as string;
-    const postId = formData.get("postId") as string;
+    const text = z.string().trim().min(1).max(2_000).parse(getFormString(formData, "text"));
+    const postId = postIdSchema.parse(getFormString(formData, "postId"));
 
-    if (!text?.trim() || !c_username || !postId) {
-      throw new Error("Invalid comment data");
-    }
-
-    const user = await getCurrentUser();
-    if (!user) {
-      redirect("/sign-in");
-      return;
+    const postExists = await prisma.post.count({ where: { id: postId } });
+    if (!postExists) {
+      throw new Error("Post not found");
     }
 
     await prisma.comment.create({
       data: {
-        text: text.trim(),
-        c_username,
+        text,
+        userId: databaseUser.id,
         postId,
       },
     });
 
     revalidatePath(`/forums/${postId}`);
     redirect(`/forums/${postId}`);
-  } catch (error: any) {
-    // Re-throw redirect errors (they're handled by Next.js)
-    if (error?.digest?.startsWith('NEXT_REDIRECT')) {
-      throw error;
-    }
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
     console.error("Error adding comment:", error);
     throw new Error("Failed to add comment");
   }
-};
+}

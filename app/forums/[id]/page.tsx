@@ -12,6 +12,8 @@ import ShowComments from "@/components/ShowComments";
 import { MessageCircle, Eye, Clock, ArrowLeft } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
+import { notFound } from "next/navigation";
+import { TipTapNode } from "@troop.com/tiptap-react-render";
 
 const rules = [
   {
@@ -49,9 +51,18 @@ async function page({ params }: { params: { id: string } }) {
     },
   });
 
-  if (!post) {
-    throw new Error("No post found");
+  if (!post) notFound();
+
+  let postContent: TipTapNode | null = null;
+  if (post.textContent) {
+    try {
+      postContent = JSON.parse(post.textContent) as TipTapNode;
+    } catch {
+      postContent = null;
+    }
   }
+
+  const profile = post.user?.userName || post.userId || "unknown";
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-24 mb-40">
@@ -73,7 +84,7 @@ async function page({ params }: { params: { id: string } }) {
               {/* Post Header */}
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center space-x-3">
-                  <Link href={`/my-list/${post.user?.userName}`}>
+                  <Link href={`/my-list/${encodeURIComponent(profile)}`}>
                     <Avatar className="h-12 w-12">
                       <AvatarImage src={post.user?.imageUrl || ""} />
                       <AvatarFallback className="bg-purple-600 text-white">
@@ -83,7 +94,7 @@ async function page({ params }: { params: { id: string } }) {
                   </Link>
                   <div>
                     <Link
-                      href={`/my-list/${post.user?.userName}`}
+                      href={`/my-list/${encodeURIComponent(profile)}`}
                       className="text-white font-medium hover:text-purple-400 transition-colors"
                     >
                       {post.user?.userName || "Unknown"}
@@ -106,7 +117,7 @@ async function page({ params }: { params: { id: string } }) {
 
               {/* Post Content */}
               <div className="text-gray-300 leading-relaxed mb-6">
-                {post.textContent && <RenderToJson data={JSON.parse(post.textContent as string)} />}
+                {postContent && <RenderToJson data={postContent} />}
               </div>
 
               {/* Post Image */}

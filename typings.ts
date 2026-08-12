@@ -9,6 +9,7 @@ export interface Movie {
   overview: string;
   popularity: number;
   poster_path: string;
+  profile_path?: string;
   release_date?: string; // Movie specific
   first_air_date?: string; // TV show specific
   title?: string; // Movie specific
@@ -16,6 +17,8 @@ export interface Movie {
   video?: boolean;
   vote_average: number;
   vote_count: number;
+  media_type?: "movie" | "tv" | "person";
+  character?: string;
   number_of_episodes?: number; // TV show specific
 }
 
@@ -48,8 +51,10 @@ export interface Crew {
 export interface Cast {
   id: number;
   name: string;
+  title?: string;
   character: string;
   profile_path: string;
+  backdrop_path?: string;
 }
 
 export interface ShowCredits {

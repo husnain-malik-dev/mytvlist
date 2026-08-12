@@ -1,12 +1,12 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React from "react";
 import ShowDetailCard from "./ShowDetailCard";
 import { MdChevronLeft, MdChevronRight } from "react-icons/md";
-import { Movie } from "@/typings";
+import { Cast, Movie } from "@/typings";
 
 interface ShowDetailSliderProps {
   title: string;
-  movies: any;
+  movies: (Movie | Cast)[];
   rowID: number;
   likeBtn: boolean;
 }
@@ -33,24 +33,30 @@ const ShowDetailSlider = ({ title, movies, rowID, likeBtn }: ShowDetailSliderPro
         {title}
       </h2>
       <div className="relative flex items-center group">
-        <MdChevronLeft
+        <button
+          type="button"
           onClick={slideLeft}
+          aria-label={`Previous ${title}`}
           className=" left-0 rounded-full absolute opacity-50 hover:opacity-100 cursor-pointer z-10 hidden group-hover:block"
-          size={40}
-        />
+        >
+          <MdChevronLeft size={40} aria-hidden="true" />
+        </button>
         <div
           id={"slider" + rowID}
           className="w-full h-full overflow-x-scroll whitespace-nowrap scroll-smooth scrollbar-hide relative"
         >
-          {movies.map((item : any, id : number) => (
+          {(movies ?? []).map((item, id) => (
                 <ShowDetailCard key={id} item={item} likeBtn={likeBtn} />
           ))}
         </div>
-        <MdChevronRight
+        <button
+          type="button"
           onClick={slideRight}
+          aria-label={`Next ${title}`}
           className="right-0 rounded-full absolute opacity-50 hover:opacity-100 cursor-pointer z-10 hidden group-hover:block"
-          size={40}
-        />
+        >
+          <MdChevronRight size={40} aria-hidden="true" />
+        </button>
       </div>
     </>
   );

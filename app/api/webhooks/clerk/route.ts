@@ -1,102 +1,89 @@
-import { Webhook } from 'svix';
-import { headers } from 'next/headers';
-import { WebhookEvent } from '@clerk/nextjs/server';
-import prisma from '@/app/db/prisma';
+import { Webhook } from "svix";
+import { headers } from "next/headers";
+import { WebhookEvent } from "@clerk/nextjs/server";
+import prisma from "@/app/db/prisma";
+
+type ClerkEmailAddress = {
+  id?: string;
+  email_address?: string;
+};
+
+type ClerkUserWebhookData = {
+  id: string;
+  email_addresses?: ClerkEmailAddress[];
+  primary_email_address_id?: string | null;
+  username?: string | null;
+  image_url?: string | null;
+};
 
 export async function POST(req: Request) {
-  // TODO: Add CLERK_WEBHOOK_SECRET to .env for user synchronization
-  const WEBHOOK_SECRET = process.env.CLERK_WEBHOOK_SECRET;
+  const webhookSecret =
+    process.env.CLERK_WEBHOOK_SIGNING_SECRET ||
+    process.env.CLERK_WEBHOOK_SECRET;
 
-  if (!WEBHOOK_SECRET) {
-    throw new Error(
-      'Please add CLERK_WEBHOOK_SECRET from Clerk Dashboard to .env or .env.local'
-    );
+  if (!webhookSecret) {
+    return new Response("Webhook secret is not configured", { status: 500 });
   }
 
   const headerPayload = headers();
-  const svix_id = headerPayload.get('svix-id');
-  const svix_timestamp = headerPayload.get('svix-timestamp');
-  const svix_signature = headerPayload.get('svix-signature');
+  const svixId = headerPayload.get("svix-id");
+  const svixTimestamp = headerPayload.get("svix-timestamp");
+  const svixSignature = headerPayload.get("svix-signature");
 
-  if (!svix_id || !svix_timestamp || !svix_signature) {
-    return new Response('Error occurred -- no svix headers', {
-      status: 400
-    });
+  if (!svixId || !svixTimestamp || !svixSignature) {
+    return new Response("Missing webhook headers", { status: 400 });
   }
 
-  const payload = await req.json();
-  const body = JSON.stringify(payload);
-
-  const wh = new Webhook(WEBHOOK_SECRET);
-
-  let evt: WebhookEvent;
+  const rawBody = await req.text();
+  const webhook = new Webhook(webhookSecret);
+  let event: WebhookEvent;
 
   try {
-    evt = wh.verify(body, {
-      'svix-id': svix_id,
-      'svix-timestamp': svix_timestamp,
-      'svix-signature': svix_signature
+    event = webhook.verify(rawBody, {
+      "svix-id": svixId,
+      "svix-timestamp": svixTimestamp,
+      "svix-signature": svixSignature,
     }) as WebhookEvent;
-  } catch (err) {
-    console.error('Error verifying webhook:', err);
-    return new Response('Error occurred', {
-      status: 400
-    });
+  } catch (error) {
+    console.error("Error verifying Clerk webhook:", error);
+    return new Response("Invalid webhook", { status: 400 });
   }
 
-  const eventType = evt.type;
-
   try {
-    if (eventType === 'user.created') {
-      await handleUserCreated(evt.data);
-    } else if (eventType === 'user.updated') {
-      await handleUserUpdated(evt.data);
-    } else if (eventType === 'user.deleted') {
-      await handleUserDeleted(evt.data);
+    if (event.type === "user.created" || event.type === "user.updated") {
+      await upsertUser(event.data as ClerkUserWebhookData);
+    } else if (event.type === "user.deleted") {
+      await prisma.user.deleteMany({ where: { id: event.data.id } });
     }
   } catch (error) {
-    console.error('Error handling event:', error);
-    return new Response('Error occurred', {
-      status: 500
-    });
+    console.error("Error handling Clerk webhook:", error);
+    return new Response("Webhook handling failed", { status: 500 });
   }
 
-  return new Response('', { status: 200 });
+  return new Response("Webhook processed", { status: 200 });
 }
 
-async function handleUserCreated(data: any) {
-  const { id, email_addresses, username, image_url } = data;
+async function upsertUser(data: ClerkUserWebhookData) {
+  const primaryEmail = data.email_addresses?.find(
+    (email) => email.id === data.primary_email_address_id,
+  );
+  const email = (primaryEmail?.email_address || data.email_addresses?.[0]?.email_address)
+    ?.trim()
+    .toLowerCase() || null;
+  const userName = data.username?.trim() || null;
 
-  const user = {
-    id,
-    email: email_addresses[0]?.email_address || '',
-    userName: username || '',
-    imageUrl: image_url || ''
-  };
-
-  await prisma.user.create({ data: user });
-}
-
-async function handleUserUpdated(data: any) {
-  const { id, email_addresses, username, image_url } = data;
-
-  const updateData = {
-    email: email_addresses[0]?.email_address || '',
-    userName: username || '',
-    imageUrl: image_url || ''
-  };
-
-  await prisma.user.update({
-    where: { id },
-    data: updateData
-  });
-}
-
-async function handleUserDeleted(data: any) {
-
-    const { id } = data;
-
-  await prisma.user.delete({
-    where: { id }
+  await prisma.user.upsert({
+    where: { id: data.id },
+    create: {
+      id: data.id,
+      email,
+      userName,
+      imageUrl: data.image_url || null,
+    },
+    update: {
+      email,
+      userName,
+      imageUrl: data.image_url || null,
+    },
   });
 }

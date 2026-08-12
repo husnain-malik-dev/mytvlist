@@ -6,27 +6,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Genres } from "@/typings";
 import { ChevronDown } from 'lucide-react';
 import Link from "next/link";
+import { getMovieGenres } from "@/lib/getMovies";
 
 async function GenreDropdown() {
-  const url = new URL("https://api.themoviedb.org/3/genre/movie/list");
-  url.searchParams.set("api_key", process.env.TMDB_API_KEY!);
-  url.searchParams.set("language", "en-US");
+  let genres: Awaited<ReturnType<typeof getMovieGenres>> = [];
 
-  const options: RequestInit = {
-    method: "GET",
-    headers: {
-      accept: "application/json",
-    },
-    next: {
-      revalidate: 60 * 60 * 24, // 24 hours
-    },
-  };
-
-  const response = await fetch(url.toString(), options);
-  const data = (await response.json()) as Genres;
+  try {
+    genres = await getMovieGenres();
+  } catch (error) {
+    console.error("Error loading genres:", error);
+  }
 
   return (
     <DropdownMenu>
@@ -38,7 +29,7 @@ async function GenreDropdown() {
         <DropdownMenuLabel>Select a Genre</DropdownMenuLabel>
         <DropdownMenuSeparator />
 
-        {data.genres?.map((genre) => (
+        {genres.map((genre) => (
           <DropdownMenuItem className="cursor-pointer" key={genre.id}>
             <Link href={`/genre/${genre.id}?genre=${genre.name}`}>
               {genre.name}

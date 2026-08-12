@@ -60,7 +60,7 @@ function AddComment({ postId }: commentProps) {
   return (
     <Card className="bg-gray-800 border-gray-700 rounded-xl p-4">
       <div className="flex items-start gap-4">
-        <Link href={`/my-list/${user.username}`}>
+          <Link href={`/my-list/${encodeURIComponent(user.username || user.id)}`}>
           <Avatar className="h-10 w-10">
             <AvatarImage src={user.imageUrl || ""} />
             <AvatarFallback className="bg-purple-600 text-white">
@@ -72,10 +72,10 @@ function AddComment({ postId }: commentProps) {
         <div className="flex-1">
           <div className="mb-3">
             <Link
-              href={`/my-list/${user.username}`}
+              href={`/my-list/${encodeURIComponent(user.username || user.id)}`}
               className="text-purple-400 font-medium hover:text-purple-300 transition-colors"
             >
-              {user.username}
+              {user.username || "You"}
             </Link>
           </div>
 
@@ -101,7 +101,6 @@ function AddComment({ postId }: commentProps) {
                 "Post Comment"
               )}
             </Button>
-            <input type="hidden" name="username" value={user.username as string} />
             <input type="hidden" name="postId" value={postId} />
           </form>
         </div>

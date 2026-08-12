@@ -86,7 +86,7 @@ export function TipTapEditor({
       Italic,
       Strike,
     ],
-    content: json ?? "<p>Write your Thoughts.....</p>",
+    content: json ?? { type: "doc", content: [{ type: "paragraph" }] },
     editorProps: {
       attributes: {
         class: "prose",

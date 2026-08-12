@@ -1,4 +1,4 @@
-import CarouselBannerWrapper from "@/components/CarouselBannerWrapper";
+import CarouselBanner from "@/components/CarouselBanner";
 import MoviesCarouselClient from "@/components/MoviesCarouselClient";
 import {
   getTrendingMovies,
@@ -7,10 +7,21 @@ import {
   getTrendingTv,
   getPopularTv,
   getTopRatedTv,
+  getUpcomingMovies,
 } from "@/lib/getMovies";
 
 export default async function HomePage() {
   // Fetch all movie and TV data in parallel for better performance
+  const results = await Promise.allSettled([
+    getTrendingMovies(),
+    getTopRatedMovies(),
+    getPopularMovies(),
+    getTrendingTv(),
+    getPopularTv(),
+    getTopRatedTv(),
+    getUpcomingMovies(),
+  ]);
+
   const [
     trendingMovies,
     topRatedMovies,
@@ -18,18 +29,14 @@ export default async function HomePage() {
     trendingTv,
     popularTv,
     topRatedTv,
-  ] = await Promise.all([
-    getTrendingMovies(),
-    getTopRatedMovies(),
-    getPopularMovies(),
-    getTrendingTv(),
-    getPopularTv(),
-    getTopRatedTv(),
-  ]);
+    upcomingMovies,
+  ] = results.map((result) =>
+    result.status === "fulfilled" ? result.value : [],
+  );
 
   return (
     <main className="min-h-screen">
-      <CarouselBannerWrapper />
+      <CarouselBanner movies={upcomingMovies} />
 
       <section className="relative z-10 md:-mt-48 px-4 md:px-8 lg:px-12">
         <MoviesCarouselClient

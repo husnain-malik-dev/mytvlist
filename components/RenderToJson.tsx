@@ -2,7 +2,8 @@ import {
     NodeHandler,
     NodeHandlers,
     TipTapRender,
-  } from "@troop.com/tiptap-react-render";
+    TipTapNode,
+} from "@troop.com/tiptap-react-render";
 
   const doc: NodeHandler = (props) => {
     return <>{props.children}</>;
@@ -17,7 +18,7 @@ import {
 
     // Handle marks on text nodes
     if (props.node.marks) {
-      props.node.marks.forEach((mark: any) => {
+      props.node.marks.forEach((mark: { type?: string }) => {
         switch (mark.type) {
           case 'bold':
             content = <strong className="font-bold inline-block">{content}</strong>;
@@ -36,7 +37,7 @@ import {
   };
 
   const heading: NodeHandler = (props) => {
-    const level = props.node.attrs?.level || 1;
+    const level = Math.min(3, Math.max(1, Number(props.node.attrs?.level) || 1));
     const className = level === 1
       ? "text-3xl font-bold mb-4 mt-6"
       : level === 2
@@ -54,7 +55,7 @@ import {
     heading: heading,
   };
   
-  export function RenderToJson({ data }: { data: any }) {
+  export function RenderToJson({ data }: { data: TipTapNode }) {
     return (
       <div className="px-2 pt-2 prose dark:prose-invert">
         <TipTapRender handlers={handlers} node={data} />

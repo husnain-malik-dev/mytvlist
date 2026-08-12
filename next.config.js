@@ -3,7 +3,7 @@ const nextConfig = {
   images: {
     remotePatterns: [
       {
-        protocol: "http",
+        protocol: "https",
         hostname: "image.tmdb.org",
       },
 
@@ -17,16 +17,11 @@ const nextConfig = {
         hostname: "i.ibb.co",
       },
       {
+        protocol: "https",
         hostname: "utfs.io",
         port: "",
       },
     ],
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
   },
 };
 

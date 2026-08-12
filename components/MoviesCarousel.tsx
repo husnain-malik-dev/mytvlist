@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { Movie } from "@/typings";
 import MovieCard from "./MovieCard";
 import { Switch } from "@/components/ui/switch";
 import useEmblaCarousel from "embla-carousel-react";
 import Link from "next/link";
 import clsx from 'clsx';
+import { getTitlePath } from "@/lib/routes";
 
 interface MoviesCarouselProps {
   title?: string;
@@ -21,7 +22,6 @@ interface MoviesCarouselProps {
 function MoviesCarousel({
   title,
   movies,
-  isVertical = false,
   onToggle,
   isMovie,
   showToggle = true,
@@ -40,19 +40,6 @@ function MoviesCarousel({
   const scrollNext = useCallback(() => {
     if (embla) embla.scrollNext();
   }, [embla]);
-
-  useEffect(() => {
-    if (!embla) return;
-
-    // Optional: Add keyboard navigation
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowLeft') scrollPrev();
-      if (event.key === 'ArrowRight') scrollNext();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [embla, scrollPrev, scrollNext]);
 
   if (!movies?.length) {
     return null;
@@ -76,19 +63,37 @@ function MoviesCarousel({
         )}
       </header>
 
-      <div className="embla overflow-hidden" ref={emblaRef}>
-        <div className="embla__container flex gap-4">
-          {movies.map((movie) => (
-            <div key={movie.id} className="embla__slide flex-shrink-0">
-              <Link
-                href={`/title/${movie.name ? 'tv' : 'movie'}/${(movie.name ?? movie.title)?.split(" ").join("_")}/${movie.id}`}
-                className="block"
-              >
-                <MovieCard movie={movie} />
-              </Link>
-            </div>
-          ))}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={scrollPrev}
+          aria-label={`Previous ${title || "shows"}`}
+          className="absolute left-2 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-black/60 px-3 py-2 text-white hover:bg-black/80 md:block"
+        >
+          ←
+        </button>
+        <div className="embla overflow-hidden" ref={emblaRef}>
+          <div className="embla__container flex gap-4">
+            {movies.map((movie) => (
+              <div key={movie.id} className="embla__slide flex-shrink-0">
+                <Link
+                  href={getTitlePath(movie.name ? "tv" : "movie", movie.name ?? movie.title, movie.id)}
+                  className="block"
+                >
+                  <MovieCard movie={movie} />
+                </Link>
+              </div>
+            ))}
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={scrollNext}
+          aria-label={`Next ${title || "shows"}`}
+          className="absolute right-2 top-1/2 z-20 hidden -translate-y-1/2 rounded-full bg-black/60 px-3 py-2 text-white hover:bg-black/80 md:block"
+        >
+          →
+        </button>
       </div>
     </section>
   );

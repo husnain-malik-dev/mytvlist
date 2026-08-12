@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/my_tv_list
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/my_tv_list
+      TMDB_API_KEY: ci-tmdb-key
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ci
+      CLERK_SECRET_KEY: sk_test_ci
+      CLERK_WEBHOOK_SECRET: whsec_test_ci
+      UPLOADTHING_TOKEN: ci-token
+      UPLOADTHING_SECRET: ci-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run prisma:validate
+      - run: npm run lint
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build

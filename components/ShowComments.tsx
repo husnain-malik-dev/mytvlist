@@ -14,7 +14,8 @@ async function ShowComments({postId} : commentProps) {
   const comments = await prisma.comment.findMany({
     where: { postId },
     include: { user: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: { createdAt: "desc" },
+    take: 50,
   });
 
   if (comments.length === 0) {
@@ -44,7 +45,7 @@ async function ShowComments({postId} : commentProps) {
               <div className="flex-1 min-w-0">
                 <div className='flex items-center gap-2 mb-2'>
                   <Link
-                    href={`/my-list/${comment.user?.userName}`}
+                    href={`/my-list/${encodeURIComponent(comment.user?.userName || comment.user?.id || "unknown")}`}
                     className="text-purple-400 font-medium hover:text-purple-300 transition-colors"
                   >
                     {comment.user?.userName || "Unknown"}

@@ -1,12 +1,11 @@
 "use client";
 
-import { Card, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import { Separator } from "@/components/ui/separator";
-import Link from "next/link";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Text, Video } from "lucide-react";
+import { Image as ImageIcon, Text } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TipTapEditor } from "@/components/TipTabEditor";
@@ -39,14 +38,10 @@ const rules = [
   },
 ];
 
-export default function CreatePostRoute({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function CreatePostRoute() {
   const [imageUrl, setImageUrl] = useState<null | string>(null);
   const [json, setJson] = useState<null | JSONContent>(null);
-  const [title, setTitle] = useState<null | string>(null);
+  const [title, setTitle] = useState("");
 
   const createPostMTL = createPost.bind(null, { jsonContent: json ? JSON.stringify(json) : null });
   return (
@@ -67,8 +62,8 @@ export default function CreatePostRoute({
                     Text Post
                   </TabsTrigger>
                   <TabsTrigger value="image" className="flex items-center gap-2 data-[state=active]:bg-purple-600 data-[state=active]:text-white">
-                    <Video className="h-4 w-4" />
-                    Image & Video
+                    <ImageIcon className="h-4 w-4" />
+                    Image
                   </TabsTrigger>
                 </TabsList>
               </div>
@@ -90,7 +85,8 @@ export default function CreatePostRoute({
                       required
                       name="title"
                       placeholder="What's on your mind?"
-                      value={title ?? ""}
+                      value={title}
+                      maxLength={200}
                       onChange={(e) => setTitle(e.target.value)}
                       className="bg-gray-700 border-gray-600 text-white placeholder-gray-400 rounded-lg focus:border-purple-500 focus:ring-purple-500"
                     />

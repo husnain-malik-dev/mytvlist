@@ -15,7 +15,7 @@ model User {
   userName  String?    @unique
   createdAt DateTime   @default(now())
   userLists Userlist[]
-  post      Post[]
+  posts     Post[]
   comments  Comment[]
 }
 
@@ -25,7 +25,7 @@ model Userlist {
   mediaType  String
   showId     String
   showRating Int
-  user       User   @relation(fields: [userId], references: [id])
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, mediaType, showId])
 }
@@ -39,10 +39,12 @@ model Post {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user   User?   @relation(fields: [userId], references: [id])
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId String?
 
   comments Comment[]
+
+  @@index([createdAt])
 }
 
 model Comment {
@@ -50,8 +52,10 @@ model Comment {
   text      String
   createdAt DateTime @default(now())
 
-  user       User?   @relation(fields: [c_username], references: [userName])
-  c_username String?
-  Post       Post?   @relation(fields: [postId], references: [id])
-  postId     String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId String?
+
+  @@index([postId, createdAt])
 }
