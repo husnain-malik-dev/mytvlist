@@ -3,7 +3,7 @@ const nextConfig = {
   async rewrites() {
     return [{
       source: "/favicon.ico",
-      destination: "/favicon.svg?v=20260812",
+      destination: "/my-tv-list-favicon.svg",
     }];
   },
   images: {
