@@ -137,7 +137,7 @@ function CarouselBanner({ movies }: { movies: Movie[] }) {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-2 sm:flex">
           <button
             type="button"
             onClick={scrollPrev}

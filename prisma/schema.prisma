@@ -9,14 +9,16 @@ datasource db {
 }
 
 model User {
-  id        String     @id
-  email     String?    @unique
-  imageUrl  String?
-  userName  String?    @unique
-  createdAt DateTime   @default(now())
-  userLists Userlist[]
-  posts     Post[]
-  comments  Comment[]
+  id            String         @id
+  email         String?        @unique
+  imageUrl      String?
+  userName      String?        @unique
+  createdAt     DateTime       @default(now())
+  userLists     Userlist[]
+  posts         Post[]
+  comments      Comment[]
+  postVotes     PostVote[]
+  commentVotes  CommentVote[]
 }
 
 model Userlist {
@@ -31,31 +33,84 @@ model Userlist {
 }
 
 model Post {
-  id          String  @id @default(uuid())
-  title       String
-  textContent String?
-  imageString String?
+  id                String  @id @default(uuid())
+  title             String
+  textContent       String?
+  bodyText          String?
+  imageString       String?
+  linkedMediaType   String?
+  linkedMediaId     Int?
+  linkedMediaTitle  String?
+  linkedMediaPoster String?
+  score             Int     @default(0)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  lastActivityAt DateTime  @default(now())
+  editedAt       DateTime?
+  deletedAt      DateTime?
 
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user   User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId String?
 
   comments Comment[]
+  votes    PostVote[]
 
-  @@index([createdAt])
+  @@index([createdAt, id])
+  @@index([lastActivityAt, id])
+  @@index([deletedAt, createdAt])
 }
 
 model Comment {
   id        String   @id @default(cuid())
   text      String
+  score     Int      @default(0)
+  depth     Int      @default(0)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  editedAt  DateTime?
+  deletedAt DateTime?
 
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
-  userId String?
-  post   Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
-  postId String?
+  user     User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId   String?
+  post     Post?      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId   String?
+  parent   Comment?   @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[]  @relation("CommentReplies")
+  parentId String?
+  votes    CommentVote[]
 
   @@index([postId, createdAt])
+  @@index([postId, parentId, createdAt])
+  @@index([parentId])
+}
+
+model PostVote {
+  id        String   @id @default(cuid())
+  value     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  postId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([postId, value])
+}
+
+model CommentVote {
+  id        String   @id @default(cuid())
+  value     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  commentId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId])
+  @@index([commentId, value])
 }

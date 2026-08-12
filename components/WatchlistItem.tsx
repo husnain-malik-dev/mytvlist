@@ -89,13 +89,8 @@ function WatchlistItem({ entry, position, canManage }: WatchlistItemProps) {
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold">
           <span className="inline-flex items-center gap-1 text-primary">
             <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            Your score {entry.showRating}/10
+            {entry.showRating}/10
           </span>
-          {entry.details?.vote_average ? (
-            <span className="text-muted-foreground">
-              TMDB {entry.details.vote_average.toFixed(1)}
-            </span>
-          ) : null}
           {isTv && entry.details?.number_of_episodes ? (
             <span className="inline-flex items-center gap-1 text-muted-foreground">
               <ListVideo className="h-3.5 w-3.5" />

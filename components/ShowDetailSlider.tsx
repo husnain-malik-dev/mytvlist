@@ -43,7 +43,7 @@ const ShowDetailSlider = ({ title, movies, rowID, likeBtn }: ShowDetailSliderPro
         </button>
         <div
           id={"slider" + rowID}
-          className="w-full h-full overflow-x-scroll whitespace-nowrap scroll-smooth scrollbar-hide relative"
+          className="relative h-full w-full touch-pan-x overscroll-x-contain overflow-x-auto whitespace-nowrap scroll-smooth scrollbar-hide"
         >
           {(movies ?? []).map((item, id) => (
                 <ShowDetailCard key={id} item={item} likeBtn={likeBtn} />

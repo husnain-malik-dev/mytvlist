@@ -1,187 +1,58 @@
-import { CreatePostCard } from "@/components/CreatePost";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import React from "react";
-import prisma from "../db/prisma";
 import Link from "next/link";
-import { Search, MessageCircle, Clock } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { Search, Sparkles, TrendingUp } from "lucide-react";
+import { currentUser } from "@clerk/nextjs/server";
+import { ForumComposer } from "@/components/ForumComposer";
+import { ForumFeed } from "@/components/ForumFeed";
+import { Button } from "@/components/ui/button";
+import { getForumFeed } from "@/lib/forum-data";
+import { getForumCursor, type ForumSort } from "@/lib/forum";
 
 type ForumPageProps = {
-  searchParams?: { q?: string | string[]; page?: string | string[] };
+  searchParams?: { q?: string | string[]; sort?: string | string[] };
 };
 
-const PAGE_SIZE = 12;
-
-function getQueryValue(value: string | string[] | undefined) {
+function valueOf(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value[0] : value || "").trim();
 }
 
-function extractPlainText(jsonString: string): string {
-  try {
-    const content: unknown = JSON.parse(jsonString);
-    let text = "";
-
-    const traverse = (node: unknown) => {
-      if (!node || typeof node !== "object") return;
-      const record = node as Record<string, unknown>;
-      if (typeof record.text === "string") text += `${record.text} `;
-      if (Array.isArray(record.content)) record.content.forEach(traverse);
-    };
-
-    traverse(content);
-    return text.trim();
-  } catch {
-    return "";
-  }
-}
-
-async function ForumPage({ searchParams }: ForumPageProps) {
-  const query = getQueryValue(searchParams?.q).slice(0, 100);
-  const requestedPage = Number.parseInt(getQueryValue(searchParams?.page) || "1", 10);
-  const page = Math.max(1, Number.isFinite(requestedPage) ? requestedPage : 1);
-  const skip = (page - 1) * PAGE_SIZE;
-
-  const where = query
-    ? {
-        OR: [
-          { title: { contains: query, mode: "insensitive" as const } },
-          {
-            user: {
-              userName: { contains: query, mode: "insensitive" as const },
-            },
-          },
-        ],
-      }
-    : undefined;
-
-  const [posts, total] = await prisma.$transaction([
-    prisma.post.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip,
-      take: PAGE_SIZE,
-      include: {
-        user: true,
-        _count: { select: { comments: true } },
-      },
-    }),
-    prisma.post.count({ where }),
-  ]);
-
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const makePageHref = (nextPage: number) => {
+export default async function ForumPage({ searchParams }: ForumPageProps) {
+  const query = getForumCursor(searchParams?.q).slice(0, 100);
+  const sort: ForumSort = valueOf(searchParams?.sort) === "active" ? "active" : "new";
+  const user = await currentUser();
+  const feed = await getForumFeed({ query, sort, viewerId: user?.id || null });
+  const tabHref = (nextSort: ForumSort) => {
     const params = new URLSearchParams();
     if (query) params.set("q", query);
-    params.set("page", String(nextPage));
+    params.set("sort", nextSort);
     return `/forums?${params.toString()}`;
   };
 
   return (
-    <div className="mx-auto mt-24 mb-40 max-w-7xl px-4 sm:px-8 md:px-12 lg:px-16">
-      <div className="mb-8">
-        <h1 className="mb-2 text-3xl font-bold text-white">Forum Discussions</h1>
-        <p className="text-gray-400">Talk about any TV/Movie in the forum discussions</p>
-      </div>
-
-      <div className="mb-8">
-        <CreatePostCard />
-      </div>
-
-      <form action="/forums" method="get" className="mb-6">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-          <Input
-            name="q"
-            defaultValue={query}
-            maxLength={100}
-            placeholder="Search discussions..."
-            aria-label="Search discussions"
-            className="rounded-full border-gray-700 bg-gray-800 pl-10 text-white placeholder-gray-400"
-          />
+    <div className="mx-auto mt-24 mb-32 max-w-4xl px-4 sm:px-6">
+      <section className="mb-8 pt-6 sm:pt-10">
+        <p className="mb-3 text-xs font-bold uppercase tracking-[0.22em] text-primary">Community</p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div><h1 className="text-3xl font-black tracking-tight text-foreground sm:text-4xl">Discussions</h1><p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">A place to talk about the movies and series you love, discover new recommendations, and meet fellow viewers.</p></div>
+          <Button asChild variant="outline" className="w-fit border-border"><Link href="/forums/create">Full composer</Link></Button>
         </div>
-      </form>
+      </section>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {posts.length > 0 ? (
-          posts.map((post) => {
-            const profile = post.user?.userName || post.userId || "unknown";
-            const preview = post.textContent
-              ? extractPlainText(post.textContent).slice(0, 150)
-              : "";
+      <div className="mb-8"><ForumComposer /></div>
 
-            return (
-              <Card key={post.id} className="border-gray-700 bg-gray-800 transition-all duration-300 hover:bg-gray-750 hover:shadow-lg hover:shadow-purple-500/10">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-3">
-                      <Avatar className="h-10 w-10">
-                        <AvatarImage src={post.user?.imageUrl || ""} />
-                        <AvatarFallback className="bg-purple-600 text-white">
-                          {post.user?.userName?.[0]?.toUpperCase() || "U"}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <Link href={`/my-list/${encodeURIComponent(profile)}`} className="text-sm font-medium text-white hover:text-purple-400">
-                          {post.user?.userName || "Unknown"}
-                        </Link>
-                        <div className="flex items-center text-xs text-gray-400">
-                          <Clock className="mr-1 h-3 w-3" aria-hidden="true" />
-                          {formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}
-                        </div>
-                      </div>
-                    </div>
-                    <Badge variant="secondary" className="border-purple-600/30 bg-purple-600/20 text-purple-300">
-                      Discussion
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <Link href={`/forums/${post.id}`}>
-                    <h3 className="mb-2 line-clamp-2 text-lg font-semibold text-white hover:text-purple-400">
-                      {post.title}
-                    </h3>
-                  </Link>
-
-                  {preview && (
-                    <p className="mb-3 line-clamp-3 text-sm text-gray-400">
-                      {preview}{preview.length === 150 ? "..." : ""}
-                    </p>
-                  )}
-
-                  <div className="flex items-center justify-between text-sm text-gray-400">
-                    <div className="flex items-center">
-                      <MessageCircle className="mr-1 h-4 w-4" aria-hidden="true" />
-                      <span>{post._count.comments} replies</span>
-                    </div>
-                    <Link href={`/forums/${post.id}`} className="text-sm font-medium text-purple-400 hover:text-purple-300">
-                      Read more →
-                    </Link>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })
-        ) : (
-          <div className="col-span-full py-20 text-center">
-            <div className="mb-4 text-6xl" aria-hidden="true">📭</div>
-            <h3 className="mb-2 text-2xl font-semibold text-white">No discussions yet</h3>
-            <p className="text-gray-400">Be the first to start a conversation!</p>
+      <section aria-label="Forum discussions">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex w-fit rounded-xl border border-border bg-card/60 p-1">
+            <Link href={tabHref("new")} className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${sort === "new" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}><Sparkles className="h-4 w-4" />New</Link>
+            <Link href={tabHref("active")} className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${sort === "active" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}><TrendingUp className="h-4 w-4" />Active</Link>
           </div>
-        )}
-      </div>
-
-      {totalPages > 1 && (
-        <div className="mt-8 flex items-center justify-between">
-          {page > 1 ? <Link href={makePageHref(page - 1)} className="text-purple-400 hover:text-purple-300">Previous</Link> : <span />}
-          <span className="text-sm text-gray-400">Page {page} of {totalPages}</span>
-          {page < totalPages ? <Link href={makePageHref(page + 1)} className="text-purple-400 hover:text-purple-300">Next</Link> : <span />}
+          <form action="/forums" method="get" className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input name="q" defaultValue={query} maxLength={100} placeholder="Search discussions" aria-label="Search discussions" className="h-10 w-full rounded-xl border border-border bg-card/60 pl-10 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20" />
+            <input type="hidden" name="sort" value={sort} />
+          </form>
         </div>
-      )}
+        <ForumFeed initialItems={feed.items} initialCursor={feed.nextCursor} query={query} sort={sort} />
+      </section>
     </div>
   );
 }
-
-export default ForumPage;

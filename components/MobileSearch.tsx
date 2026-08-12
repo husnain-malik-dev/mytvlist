@@ -27,6 +27,7 @@ function MobileSearch() {
               inputClassName="pr-10"
               mobileDropdown
               onEscape={() => setIsOpen(false)}
+              onNavigate={() => setIsOpen(false)}
             />
             <button
               type="button"

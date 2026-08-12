@@ -11,7 +11,8 @@
     "test:compile": "tsc lib/routes.ts lib/getImagePath.ts --target es2020 --module commonjs --outDir .tmp-test --esModuleInterop --skipLibCheck --strict",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
-    "prisma:validate": "prisma validate"
+    "prisma:validate": "prisma validate",
+    "forum:backfill": "node scripts/backfill-forum-content.js"
   },
   "dependencies": {
     "@azure/openai": "^1.0.0-beta.8",
@@ -46,6 +47,7 @@
     "react-dom": "^18",
     "react-hook-form": "^7.48.2",
     "react-icons": "^5.2.1",
+    "sharp": "^0.35.3",
     "svix": "^1.24.0",
     "swr": "^2.2.4",
     "tailwind-merge": "^2.1.0",

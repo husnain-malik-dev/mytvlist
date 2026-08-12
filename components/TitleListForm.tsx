@@ -70,13 +70,16 @@ export default function TitleListForm({
   }
 
   return (
-    <form action={saveTitle} className="flex flex-wrap items-center gap-2">
+    <form
+      action={saveTitle}
+      className="grid w-full max-w-md grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-center gap-2 sm:flex sm:w-auto sm:max-w-none"
+    >
       <input type="hidden" name="mediaType" value={mediaType} />
       <input type="hidden" name="showId" value={showId} />
       <input type="hidden" name="showRating" value={rating} />
       <AddToListBtn />
       <Select value={rating} onValueChange={setRating}>
-        <SelectTrigger className="h-10 w-[170px] rounded-full border-border/70 bg-card/80 text-xs">
+        <SelectTrigger className="h-10 w-full rounded-full border-border/70 bg-card/80 text-xs sm:w-[170px]">
           <SelectValue placeholder="Rate title" />
         </SelectTrigger>
         <SelectContent>

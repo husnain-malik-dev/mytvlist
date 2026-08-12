@@ -28,6 +28,7 @@ type SearchInputProps = {
   inputClassName?: string;
   mobileDropdown?: boolean;
   onEscape?: () => void;
+  onNavigate?: () => void;
 };
 
 function SearchInput({
@@ -35,6 +36,7 @@ function SearchInput({
   inputClassName,
   mobileDropdown = false,
   onEscape,
+  onNavigate,
 }: SearchInputProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -99,8 +101,12 @@ function SearchInput({
   }, [query]);
 
   function navigateToSuggestion(suggestion: SearchSuggestion) {
-    setQuery(suggestion.title);
+    requestId.current += 1;
+    setQuery("");
+    setSuggestions([]);
+    setActiveIndex(-1);
     setIsOpen(false);
+    onNavigate?.();
     router.push(getTitlePath(suggestion.mediaType, suggestion.title, suggestion.id));
   }
 
@@ -121,6 +127,7 @@ function SearchInput({
     }
 
     setIsOpen(false);
+    onNavigate?.();
     router.push(`/search/${encodeURIComponent(normalizedQuery)}`);
   }
 

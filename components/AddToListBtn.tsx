@@ -21,15 +21,16 @@ function AddToListBtn() {
     }
 
     return (
-        <div>
+        <div className="min-w-0">
             <Button
                 variant={"outline"}
-                className="mt-2 w-full gap-1 rounded-xl"
+                className="h-10 w-full justify-center gap-1 rounded-xl px-4 sm:w-auto sm:min-w-[136px]"
                 type="submit"
                 disabled={!isLoaded || pending}
                 onClick={handleClick}
             >
-                {pending ? "Saving..." : "Add To List"} <BookmarkPlus aria-hidden="true" />
+                {pending ? "Saving..." : "Add To List"}
+                <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
             </Button>
         </div>
     )

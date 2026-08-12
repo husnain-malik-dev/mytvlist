@@ -8,6 +8,14 @@ import {
   getAuthenticatedDatabaseUser,
   getUserProfileIdentifier,
 } from "@/lib/auth";
+import {
+  FORUM_BODY_MAX_LENGTH,
+  FORUM_MAX_REPLY_DEPTH,
+  FORUM_REPLY_MAX_LENGTH,
+  FORUM_TITLE_MAX_LENGTH,
+  normalizeForumText,
+  type ForumActionResult,
+} from "@/lib/forum";
 
 const listActionSchema = z.object({
   mediaType: z.enum(["movie", "tv"]),
@@ -19,6 +27,7 @@ const addToListSchema = listActionSchema.extend({
 });
 
 const postIdSchema = z.string().uuid();
+const commentIdSchema = z.string().min(1).max(32);
 
 const imageHosts = new Set([
   "utfs.io",
@@ -52,6 +61,36 @@ function validateImageUrl(value: string) {
   }
 
   throw new Error("Image host is not allowed");
+}
+
+function forumFailure(error: unknown, fallback: string): ForumActionResult {
+  if (error instanceof z.ZodError) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of error.issues) {
+      const field = issue.path[0];
+      if (typeof field === "string" && !fieldErrors[field]) fieldErrors[field] = issue.message;
+    }
+    return { ok: false, message: "Please check the highlighted fields.", fieldErrors };
+  }
+  console.error(fallback, error);
+  return { ok: false, message: fallback };
+}
+
+const forumTitleSchema = z.object({
+  mediaType: z.enum(["movie", "tv"]),
+  id: z.coerce.number().int().positive().max(9_999_999_999),
+  title: z.string().trim().min(1).max(200),
+  posterPath: z.string().trim().max(500).optional().or(z.literal("")),
+});
+
+function getLinkedTitle(formData: FormData) {
+  const mediaType = getFormString(formData, "linkedMediaType");
+  const id = getFormString(formData, "linkedMediaId");
+  const title = getFormString(formData, "linkedMediaTitle");
+  const posterPath = getFormString(formData, "linkedMediaPoster");
+  if (!mediaType && !id && !title && !posterPath) return null;
+
+  return forumTitleSchema.parse({ mediaType, id, title, posterPath });
 }
 
 export async function handleAddToListAction(formData: FormData): Promise<void> {
@@ -116,66 +155,179 @@ export async function handleDeleteFromListAction(formData: FormData): Promise<vo
   }
 }
 
-export async function createPost(
-  { jsonContent }: { jsonContent: string | null },
-  formData: FormData,
-): Promise<void> {
-  const { databaseUser } = await getAuthenticatedDatabaseUser();
-
+export async function createForumPost(formData: FormData): Promise<ForumActionResult> {
   try {
-    const title = z.string().trim().min(1).max(200).parse(getFormString(formData, "title"));
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    const title = z.string().trim().min(3).max(FORUM_TITLE_MAX_LENGTH).parse(getFormString(formData, "title"));
+    const bodyText = z.string().trim().min(1).max(FORUM_BODY_MAX_LENGTH).parse(getFormString(formData, "bodyText"));
     const imageUrl = validateImageUrl(getFormString(formData, "imageUrl"));
-
-    if (jsonContent && jsonContent.length > 100_000) {
-      throw new Error("Post content is too large");
-    }
-
-    if (jsonContent) {
-      JSON.parse(jsonContent);
-    }
-
-    await prisma.post.create({
+    const linkedTitle = getLinkedTitle(formData);
+    const post = await prisma.post.create({
       data: {
         title,
+        bodyText: normalizeForumText(bodyText),
         imageString: imageUrl,
+        linkedMediaType: linkedTitle?.mediaType,
+        linkedMediaId: linkedTitle?.id,
+        linkedMediaTitle: linkedTitle?.title,
+        linkedMediaPoster: linkedTitle?.posterPath || null,
         userId: databaseUser.id,
-        textContent: jsonContent || undefined,
       },
+      select: { id: true },
     });
-
-    redirect("/forums");
+    revalidatePath("/forums");
+    return { ok: true, postId: post.id };
   } catch (error) {
-    if (isRedirectError(error)) throw error;
-    console.error("Error creating post:", error);
-    throw new Error("Failed to create post");
+    return forumFailure(error, "We couldn't create the discussion.");
   }
 }
 
-export async function addCommentAction(formData: FormData): Promise<void> {
-  const { databaseUser } = await getAuthenticatedDatabaseUser();
-
+export async function editForumPost(formData: FormData): Promise<ForumActionResult> {
   try {
-    const text = z.string().trim().min(1).max(2_000).parse(getFormString(formData, "text"));
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
     const postId = postIdSchema.parse(getFormString(formData, "postId"));
+    const title = z.string().trim().min(3).max(FORUM_TITLE_MAX_LENGTH).parse(getFormString(formData, "title"));
+    const bodyText = z.string().trim().min(1).max(FORUM_BODY_MAX_LENGTH).parse(getFormString(formData, "bodyText"));
+    const imageUrl = validateImageUrl(getFormString(formData, "imageUrl"));
+    const post = await prisma.post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
+    if (!post || post.userId !== databaseUser.id || post.deletedAt) return { ok: false, message: "You cannot edit this discussion." };
 
-    const postExists = await prisma.post.count({ where: { id: postId } });
-    if (!postExists) {
-      throw new Error("Post not found");
+    await prisma.post.update({
+      where: { id: postId },
+      data: { title, bodyText: normalizeForumText(bodyText), imageString: imageUrl || null, editedAt: new Date(), lastActivityAt: new Date() },
+    });
+    revalidatePath("/forums");
+    revalidatePath(`/forums/${postId}`);
+    return { ok: true, postId };
+  } catch (error) {
+    return forumFailure(error, "We couldn't update the discussion.");
+  }
+}
+
+export async function deleteForumPost(formData: FormData): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    const postId = postIdSchema.parse(getFormString(formData, "postId"));
+    const post = await prisma.post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
+    if (!post || post.userId !== databaseUser.id || post.deletedAt) return { ok: false, message: "You cannot delete this discussion." };
+
+    await prisma.post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
+    revalidatePath("/forums");
+    revalidatePath(`/forums/${postId}`);
+    return { ok: true, postId };
+  } catch (error) {
+    return forumFailure(error, "We couldn't delete the discussion.");
+  }
+}
+
+export async function createForumReply(formData: FormData): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    const postId = postIdSchema.parse(getFormString(formData, "postId"));
+    const text = z.string().trim().min(1).max(FORUM_REPLY_MAX_LENGTH).parse(getFormString(formData, "text"));
+    const parentIdValue = getFormString(formData, "parentId");
+    const parentId = parentIdValue ? commentIdSchema.parse(parentIdValue) : null;
+    const post = await prisma.post.findUnique({ where: { id: postId }, select: { id: true, deletedAt: true } });
+    if (!post || post.deletedAt) return { ok: false, message: "This discussion is no longer available." };
+
+    let depth = 0;
+    if (parentId) {
+      const parent = await prisma.comment.findUnique({ where: { id: parentId }, select: { postId: true, depth: true, deletedAt: true } });
+      if (!parent || parent.postId !== postId || parent.deletedAt) return { ok: false, message: "That reply is no longer available." };
+      depth = parent.depth + 1;
+      if (depth > FORUM_MAX_REPLY_DEPTH) return { ok: false, message: "Replies can only be nested three levels deep." };
     }
 
-    await prisma.comment.create({
-      data: {
-        text,
-        userId: databaseUser.id,
-        postId,
-      },
+    const comment = await prisma.$transaction(async (tx) => {
+      const created = await tx.comment.create({
+        data: { text: normalizeForumText(text), userId: databaseUser.id, postId, parentId, depth },
+        select: { id: true },
+      });
+      await tx.post.update({ where: { id: postId }, data: { lastActivityAt: new Date() } });
+      return created;
     });
-
     revalidatePath(`/forums/${postId}`);
-    redirect(`/forums/${postId}`);
+    revalidatePath("/forums");
+    return { ok: true, commentId: comment.id, postId };
   } catch (error) {
-    if (isRedirectError(error)) throw error;
-    console.error("Error adding comment:", error);
-    throw new Error("Failed to add comment");
+    return forumFailure(error, "We couldn't post that reply.");
   }
+}
+
+export async function editForumReply(formData: FormData): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
+    const text = z.string().trim().min(1).max(FORUM_REPLY_MAX_LENGTH).parse(getFormString(formData, "text"));
+    const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
+    if (!comment || comment.userId !== databaseUser.id || comment.deletedAt || !comment.postId) return { ok: false, message: "You cannot edit this reply." };
+
+    await prisma.comment.update({ where: { id: commentId }, data: { text: normalizeForumText(text), editedAt: new Date() } });
+    revalidatePath(`/forums/${comment.postId}`);
+    return { ok: true, commentId };
+  } catch (error) {
+    return forumFailure(error, "We couldn't update that reply.");
+  }
+}
+
+export async function deleteForumReply(formData: FormData): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
+    const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
+    if (!comment || comment.userId !== databaseUser.id || comment.deletedAt || !comment.postId) return { ok: false, message: "You cannot delete this reply." };
+
+    await prisma.comment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
+    revalidatePath(`/forums/${comment.postId}`);
+    return { ok: true, commentId };
+  } catch (error) {
+    return forumFailure(error, "We couldn't delete that reply.");
+  }
+}
+
+async function voteOnContent(formData: FormData, kind: "post" | "comment"): Promise<ForumActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    const value = z.coerce.number().int().min(-1).max(1).parse(getFormString(formData, "value"));
+    if (kind === "post") {
+      const postId = postIdSchema.parse(getFormString(formData, "postId"));
+      const score = await prisma.$transaction(async (tx) => {
+        const post = await tx.post.findUnique({ where: { id: postId }, select: { id: true, score: true, deletedAt: true } });
+        if (!post || post.deletedAt) throw new Error("This discussion is no longer available.");
+        const existing = await tx.postVote.findUnique({ where: { userId_postId: { userId: databaseUser.id, postId } }, select: { value: true } });
+        const nextValue = existing?.value === value ? 0 : value;
+        if (nextValue === 0) await tx.postVote.deleteMany({ where: { userId: databaseUser.id, postId } });
+        else await tx.postVote.upsert({ where: { userId_postId: { userId: databaseUser.id, postId } }, create: { userId: databaseUser.id, postId, value: nextValue }, update: { value: nextValue } });
+        const updated = await tx.post.update({ where: { id: postId }, data: { score: { increment: nextValue - (existing?.value || 0) } }, select: { score: true } });
+        return updated.score;
+      });
+      revalidatePath("/forums");
+      revalidatePath(`/forums/${postId}`);
+      return { ok: true, score, postId };
+    }
+
+    const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
+    const score = await prisma.$transaction(async (tx) => {
+      const comment = await tx.comment.findUnique({ where: { id: commentId }, select: { score: true, postId: true, deletedAt: true } });
+      if (!comment || comment.deletedAt || !comment.postId) throw new Error("This reply is no longer available.");
+      const existing = await tx.commentVote.findUnique({ where: { userId_commentId: { userId: databaseUser.id, commentId } }, select: { value: true } });
+      const nextValue = existing?.value === value ? 0 : value;
+      if (nextValue === 0) await tx.commentVote.deleteMany({ where: { userId: databaseUser.id, commentId } });
+      else await tx.commentVote.upsert({ where: { userId_commentId: { userId: databaseUser.id, commentId } }, create: { userId: databaseUser.id, commentId, value: nextValue }, update: { value: nextValue } });
+      const updated = await tx.comment.update({ where: { id: commentId }, data: { score: { increment: nextValue - (existing?.value || 0) } }, select: { score: true } });
+      return { score: updated.score, postId: comment.postId };
+    });
+    revalidatePath(`/forums/${score.postId}`);
+    return { ok: true, score: score.score, commentId };
+  } catch (error) {
+    return forumFailure(error, "We couldn't update your vote.");
+  }
+}
+
+export async function votePost(formData: FormData) {
+  return voteOnContent(formData, "post");
+}
+
+export async function voteComment(formData: FormData) {
+  return voteOnContent(formData, "comment");
 }

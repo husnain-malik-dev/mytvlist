@@ -1,214 +1,73 @@
-import React from "react";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { RenderToJson } from "@/components/RenderToJson";
-import Link from "next/link";
-import { Separator } from "@/components/ui/separator";
-import prisma from "@/app/db/prisma";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import Image from "next/image";
-import AddComment from "@/components/AddComment";
-import ShowComments from "@/components/ShowComments";
-import { MessageCircle, Eye, Clock, ArrowLeft } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { ArrowLeft, ArrowUpRight, Clock3, MessageCircle, Sparkles } from "lucide-react";
+import { currentUser } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
-import { TipTapNode } from "@troop.com/tiptap-react-render";
+import prisma from "@/app/db/prisma";
+import { ForumDeleteDialog } from "@/components/ForumDeleteDialog";
+import { ForumPostEditor } from "@/components/ForumPostEditor";
+import { ForumReplies } from "@/components/ForumReplies";
+import { ForumReplyComposer } from "@/components/ForumReplyComposer";
+import { ForumVoteButtons } from "@/components/ForumVoteButtons";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Card } from "@/components/ui/card";
+import { getForumReplies } from "@/lib/forum-data";
+import { buildForumReplyTree, extractTiptapText } from "@/lib/forum";
+import getImagePath from "@/lib/getImagePath";
+import { getTitlePath } from "@/lib/routes";
 
-const rules = [
-  {
-    id: 1,
-    text: "Remember the human",
-  },
-  {
-    id: 2,
-    text: "Behave like you would in real life",
-  },
-  {
-    id: 3,
-    text: "Look for the original source of content",
-  },
-  {
-    id: 4,
-    text: "Search for duplication before posting",
-  },
-  {
-    id: 5,
-    text: "Read the community guidlines",
-  },
-];
+const rules = ["Remember the human", "Be kind and specific", "Use spoiler warnings when needed", "Search before starting a duplicate discussion"];
 
-async function page({ params }: { params: { id: string } }) {
-  const postId = params.id;
-
+export default async function ForumDetailPage({ params }: { params: { id: string } }) {
+  const user = await currentUser();
   const post = await prisma.post.findUnique({
-    where: { id: postId },
-    include: {
-      user: true,
-      _count: {
-        select: { comments: true }
-      }
+    where: { id: params.id },
+    select: {
+      id: true, title: true, bodyText: true, textContent: true, imageString: true,
+      linkedMediaType: true, linkedMediaId: true, linkedMediaTitle: true, linkedMediaPoster: true,
+      score: true, createdAt: true, editedAt: true, deletedAt: true, userId: true,
+      user: { select: { id: true, userName: true, imageUrl: true } },
+      _count: { select: { comments: true } },
     },
   });
-
   if (!post) notFound();
 
-  let postContent: TipTapNode | null = null;
-  if (post.textContent) {
-    try {
-      postContent = JSON.parse(post.textContent) as TipTapNode;
-    } catch {
-      postContent = null;
-    }
-  }
+  const [replies, postVote] = await Promise.all([
+    getForumReplies(post.id, user?.id || null),
+    user
+      ? prisma.postVote.findUnique({ where: { userId_postId: { userId: user.id, postId: post.id } }, select: { value: true } })
+      : Promise.resolve(null),
+  ]);
+  const viewerVote = postVote?.value || 0;
+  const profile = post.user?.userName || post.user?.id;
+  const bodyText = post.bodyText ?? extractTiptapText(post.textContent);
+  const isOwner = Boolean(user?.id && post.userId === user.id);
 
-  const profile = post.user?.userName || post.userId || "unknown";
-
-  return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-24 mb-40">
-      {/* Back Button */}
-      <div className="mb-6">
-        <Link href="/forums">
-          <Button variant="ghost" className="text-gray-400 hover:text-white hover:bg-gray-800">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Discussions
-          </Button>
-        </Link>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Main Post Card */}
-          <Card className="bg-gray-800 border-gray-700 rounded-xl overflow-hidden">
-            <div className="p-6">
-              {/* Post Header */}
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <Link href={`/my-list/${encodeURIComponent(profile)}`}>
-                    <Avatar className="h-12 w-12">
-                      <AvatarImage src={post.user?.imageUrl || ""} />
-                      <AvatarFallback className="bg-purple-600 text-white">
-                        {post.user?.userName?.[0]?.toUpperCase() || "U"}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Link>
-                  <div>
-                    <Link
-                      href={`/my-list/${encodeURIComponent(profile)}`}
-                      className="text-white font-medium hover:text-purple-400 transition-colors"
-                    >
-                      {post.user?.userName || "Unknown"}
-                    </Link>
-                    <div className="flex items-center text-sm text-gray-400">
-                      <Clock className="h-3 w-3 mr-1" />
-                      {formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}
-                    </div>
-                  </div>
-                </div>
-                <Badge variant="secondary" className="bg-purple-600/20 text-purple-300 border-purple-600/30">
-                  Discussion
-                </Badge>
-              </div>
-
-              {/* Post Title */}
-              <h1 className="text-2xl lg:text-3xl font-bold text-white mb-4 leading-tight">
-                {post.title}
-              </h1>
-
-              {/* Post Content */}
-              <div className="text-gray-300 leading-relaxed mb-6">
-                {postContent && <RenderToJson data={postContent} />}
-              </div>
-
-              {/* Post Image */}
-              {post.imageString && (
-                <div className="mb-6">
-                  <Image
-                    src={post.imageString}
-                    alt="Post content"
-                    width={800}
-                    height={400}
-                    className="w-full h-auto rounded-lg shadow-lg"
-                  />
-                </div>
-              )}
-
-              {/* Engagement Stats */}
-              <div className="flex items-center space-x-6 text-sm text-gray-400 border-t border-gray-700 pt-4">
-                <div className="flex items-center">
-                  <MessageCircle className="h-4 w-4 mr-1" />
-                  <span>{post._count.comments} replies</span>
-                </div>
-                <div className="flex items-center">
-                  <Eye className="h-4 w-4 mr-1" />
-                  <span>Views</span>
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Comments Section */}
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-white">
-                Replies ({post._count.comments})
-              </h2>
+  return <div className="mx-auto mt-24 mb-32 max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <Link href="/forums" className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft className="h-4 w-4" />Back to discussions</Link>
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <main className="min-w-0">
+        <Card className="overflow-hidden border-border bg-card/70 shadow-xl shadow-black/10">
+          <div className="p-5 sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3"><Avatar className="h-10 w-10"><AvatarImage src={post.user?.imageUrl || ""} alt="" /><AvatarFallback className="bg-primary/15 font-bold text-primary">{(post.user?.userName || "U").slice(0, 1).toUpperCase()}</AvatarFallback></Avatar><div className="min-w-0"><Link href={profile ? `/my-list/${encodeURIComponent(profile)}` : "#"} className="font-semibold text-foreground hover:text-primary">{post.user?.userName || "Community member"}</Link><p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Clock3 className="h-3 w-3" />{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(post.createdAt))}{post.editedAt && " · edited"}</p></div></div>
+              {isOwner && <div className="flex items-center gap-1"><ForumPostEditor postId={post.id} initialTitle={post.title} initialBody={bodyText} imageUrl={post.imageString} /><ForumDeleteDialog target="post" targetId={post.id} title="this discussion" /></div>}
             </div>
 
-            <ShowComments postId={params.id} />
-            <AddComment postId={params.id} />
+            <h1 className="mt-7 text-3xl font-black leading-tight tracking-tight text-foreground sm:text-4xl">{post.deletedAt ? "[deleted]" : post.title}</h1>
+            {!post.deletedAt && <p className="mt-4 whitespace-pre-line break-words text-base leading-7 text-muted-foreground">{bodyText}</p>}
+
+            {!post.deletedAt && post.linkedMediaTitle && post.linkedMediaType && post.linkedMediaId && <Link href={getTitlePath(post.linkedMediaType as "movie" | "tv", post.linkedMediaTitle, post.linkedMediaId)} className="mt-5 inline-flex items-center gap-3 rounded-xl border border-primary/25 bg-primary/10 p-2.5 text-sm font-semibold text-primary hover:bg-primary/15">{post.linkedMediaPoster ? <Image src={getImagePath(post.linkedMediaPoster, false, "w185")} alt="" width={32} height={44} className="h-11 w-8 rounded object-cover" /> : <Sparkles className="ml-1 h-5 w-5" />}<span>{post.linkedMediaTitle}</span><ArrowUpRight className="h-4 w-4" /></Link>}
+            {!post.deletedAt && post.imageString && <div className="mt-6 overflow-hidden rounded-xl border border-border"><Image src={post.imageString} alt="Discussion attachment" width={1200} height={650} className="max-h-[560px] w-full object-cover" priority /></div>}
+
+            <div className="mt-7 flex flex-wrap items-center gap-4 border-t border-border pt-4 text-sm text-muted-foreground"><ForumVoteButtons target="post" targetId={post.id} initialScore={post.score} initialVote={viewerVote} /><span className="inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" />{post._count.comments} {post._count.comments === 1 ? "reply" : "replies"}</span></div>
           </div>
-        </div>
+        </Card>
 
-        {/* Sidebar */}
-        <div className="lg:col-span-1">
-          <div className="sticky top-24 space-y-6">
-            {/* Community Rules */}
-            <Card className="bg-gray-800 border-gray-700 rounded-xl p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center">
-                  <span className="text-white font-bold text-sm">📋</span>
-                </div>
-                <h3 className="text-white font-semibold">Community Guidelines</h3>
-              </div>
+        <section className="mt-10"><div className="mb-4 flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Conversation</p><h2 className="mt-1 text-2xl font-bold text-foreground">Replies <span className="text-muted-foreground">({post._count.comments})</span></h2></div></div><ForumReplyComposer postId={post.id} /><div className="mt-6"><ForumReplies replies={buildForumReplyTree(replies)} postId={post.id} /></div></section>
+      </main>
 
-              <Separator className="mb-4 bg-gray-700" />
-
-              <div className="space-y-3">
-                {rules.map((item) => (
-                  <div key={item.id} className="flex gap-3">
-                    <div className="w-5 h-5 bg-purple-600/20 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <span className="text-purple-400 text-xs font-medium">{item.id}</span>
-                    </div>
-                    <p className="text-gray-300 text-sm leading-relaxed">
-                      {item.text}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </Card>
-
-            {/* Post Stats */}
-            <Card className="bg-gray-800 border-gray-700 rounded-xl p-6">
-              <h3 className="text-white font-semibold mb-4">Discussion Stats</h3>
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">Replies</span>
-                  <span className="text-white font-medium">{post._count.comments}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">Posted</span>
-                  <span className="text-white font-medium">
-                    {formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}
-                  </span>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </div>
-      </div>
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start"><Card className="border-border bg-card/60 p-5"><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary"><Sparkles className="h-4 w-4" /></div><h2 className="font-bold text-foreground">Community basics</h2></div><ul className="mt-5 space-y-3">{rules.map((rule, index) => <li key={rule} className="flex gap-3 text-sm leading-5 text-muted-foreground"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary">{index + 1}</span><span>{rule}</span></li>)}</ul></Card><Card className="border-border bg-card/60 p-5"><h2 className="font-bold text-foreground">Discussion info</h2><div className="mt-4 space-y-3 text-sm"><div className="flex items-center justify-between gap-3"><span className="text-muted-foreground">Replies</span><span className="font-semibold text-foreground">{post._count.comments}</span></div><div className="flex items-center justify-between gap-3"><span className="text-muted-foreground">Score</span><span className="font-semibold text-foreground">{post.score}</span></div></div></Card></aside>
     </div>
-  );
+  </div>;
 }
-
-export default page;
