@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export async function GET() {
   const startedAt = Date.now();
   try {
     await Promise.race([
-      prisma.$queryRaw`SELECT 1`,
+      getPrisma().$queryRaw`SELECT 1`,
       new Promise((_, reject) => setTimeout(() => reject(new Error("Database health check timed out")), 3000)),
     ]);
     return NextResponse.json(

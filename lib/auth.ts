@@ -1,5 +1,5 @@
 import { currentUser } from "@clerk/nextjs/server";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 
 export async function getAuthenticatedDatabaseUser() {
   const clerkUser = await currentUser();
@@ -12,7 +12,7 @@ export async function getAuthenticatedDatabaseUser() {
     clerkUser.emailAddresses[0]?.emailAddress?.trim().toLowerCase() || null;
   const userName = clerkUser.username?.trim() || null;
 
-  const databaseUser = await prisma.user.upsert({
+  const databaseUser = await getPrisma().user.upsert({
     where: { id: clerkUser.id },
     create: {
       id: clerkUser.id,

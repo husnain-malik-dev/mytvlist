@@ -16,9 +16,16 @@ const prismaClientSingleton = () => {
   return new PrismaClient({ adapter });
 };
 
-const prisma = globalForPrisma.prismaGlobal ?? prismaClientSingleton();
+let prismaClient = globalForPrisma.prismaGlobal;
 
-export default prisma;
+export function getPrisma() {
+  if (!prismaClient) {
+    prismaClient = prismaClientSingleton();
+    if (process.env.NODE_ENV !== "production") {
+      globalForPrisma.prismaGlobal = prismaClient;
+    }
+  }
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prismaGlobal = prisma;
+  return prismaClient;
+}
 

@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 
 export type RateLimitPolicy = {
   name: string;
@@ -28,7 +28,7 @@ export async function consumeRateLimit(policy: RateLimitPolicy, identifier: stri
   const now = new Date();
   const resetAt = new Date(Math.floor(now.getTime() / (policy.windowSeconds * 1000)) * policy.windowSeconds * 1000 + policy.windowSeconds * 1000);
   const id = bucketId(policy, identifier, now);
-  const bucket = await prisma.rateLimitBucket.upsert({
+  const bucket = await getPrisma().rateLimitBucket.upsert({
     where: { id },
     create: { id, count: 1, resetAt },
     update: { count: { increment: 1 } },
@@ -41,7 +41,7 @@ export async function consumeRateLimit(policy: RateLimitPolicy, identifier: stri
 
   // Cheap opportunistic cleanup keeps the table bounded without another service.
   if (Math.random() < 0.01) {
-    void prisma.rateLimitBucket.deleteMany({ where: { resetAt: { lt: now } } }).catch(() => undefined);
+    void getPrisma().rateLimitBucket.deleteMany({ where: { resetAt: { lt: now } } }).catch(() => undefined);
   }
 
   return { remaining: Math.max(0, policy.limit - bucket.count), resetAt: bucket.resetAt };

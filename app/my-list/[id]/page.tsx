@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { currentUser } from "@clerk/nextjs/server";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 import WatchlistItem, {
   type WatchlistEntry,
 } from "@/components/WatchlistItem";
@@ -56,7 +56,7 @@ async function Page({ params, searchParams }: PageProps) {
   const [resolvedParams, resolvedSearchParams] = await Promise.all([params, searchParams]);
   const [viewer, profileUser] = await Promise.all([
     currentUser(),
-    prisma.user.findFirst({
+    getPrisma().user.findFirst({
       where: {
         OR: [{ userName: resolvedParams.id }, { id: resolvedParams.id }],
       },
@@ -78,8 +78,8 @@ async function Page({ params, searchParams }: PageProps) {
   const skip = (page - 1) * PAGE_SIZE;
   const where = { userId: user.id };
 
-  const [userLists, summary, distribution] = await prisma.$transaction([
-    prisma.userlist.findMany({
+  const [userLists, summary, distribution] = await getPrisma().$transaction([
+    getPrisma().userlist.findMany({
       where,
       orderBy: { id: "asc" },
       skip,
@@ -92,12 +92,12 @@ async function Page({ params, searchParams }: PageProps) {
         showRating: true,
       },
     }),
-    prisma.userlist.aggregate({
+    getPrisma().userlist.aggregate({
       where,
       _count: true,
       _avg: { showRating: true },
     }),
-    prisma.userlist.groupBy({
+    getPrisma().userlist.groupBy({
       by: ["mediaType"],
       where,
       orderBy: { mediaType: "asc" },

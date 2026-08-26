@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentUser } from "@clerk/nextjs/server";
 import { notFound, redirect } from "next/navigation";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 import { ModerationReportActions } from "@/components/ModerationReportActions";
 import { Card } from "@/components/ui/card";
 import { isAdmin } from "@/lib/env";
@@ -14,7 +14,7 @@ export default async function ModerationPage() {
   if (!user) redirect("/sign-in");
   if (!isAdmin(user.id)) notFound();
 
-  const reports = await prisma.moderationReport.findMany({
+  const reports = await getPrisma().moderationReport.findMany({
     where: { status: "OPEN" },
     orderBy: { createdAt: "asc" },
     take: 100,

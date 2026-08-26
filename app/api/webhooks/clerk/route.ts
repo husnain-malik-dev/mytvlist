@@ -1,7 +1,7 @@
 import { Webhook } from "svix";
 import { headers } from "next/headers";
 import { WebhookEvent } from "@clerk/nextjs/server";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 import { logger } from "@/lib/logger";
 
 type ClerkEmailAddress = {
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     if (event.type === "user.created" || event.type === "user.updated") {
       await upsertUser(event.data as ClerkUserWebhookData);
     } else if (event.type === "user.deleted") {
-      await prisma.user.deleteMany({ where: { id: event.data.id } });
+      await getPrisma().user.deleteMany({ where: { id: event.data.id } });
     }
   } catch (error) {
     logger.error("clerk_webhook_processing_failed", error, { eventType: event.type });
@@ -72,7 +72,7 @@ async function upsertUser(data: ClerkUserWebhookData) {
     .toLowerCase() || null;
   const userName = data.username?.trim() || null;
 
-  await prisma.user.upsert({
+  await getPrisma().user.upsert({
     where: { id: data.id },
     create: {
       id: data.id,

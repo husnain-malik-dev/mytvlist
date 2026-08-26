@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import prisma from "./db/prisma";
+import { getPrisma } from "./db/prisma";
 import {
   getAuthenticatedDatabaseUser,
   getUserProfileIdentifier,
@@ -111,7 +111,7 @@ export async function handleAddToListAction(formData: FormData): Promise<void> {
       showRating: getFormString(formData, "showRating"),
     });
 
-    await prisma.userlist.upsert({
+    await getPrisma().userlist.upsert({
       where: {
         userId_mediaType_showId: {
           userId: databaseUser.id,
@@ -146,7 +146,7 @@ export async function handleDeleteFromListAction(formData: FormData): Promise<vo
       showId: getFormString(formData, "showId"),
     });
 
-    await prisma.userlist.deleteMany({
+    await getPrisma().userlist.deleteMany({
       where: {
         userId: databaseUser.id,
         mediaType: payload.mediaType,
@@ -172,7 +172,7 @@ export async function createForumPost(formData: FormData): Promise<ForumActionRe
     const bodyText = z.string().trim().min(1).max(FORUM_BODY_MAX_LENGTH).parse(getFormString(formData, "bodyText"));
     const imageUrl = validateImageUrl(getFormString(formData, "imageUrl"));
     const linkedTitle = getLinkedTitle(formData);
-    const post = await prisma.post.create({
+    const post = await getPrisma().post.create({
       data: {
         title,
         bodyText: normalizeForumText(bodyText),
@@ -200,10 +200,10 @@ export async function editForumPost(formData: FormData): Promise<ForumActionResu
     const title = z.string().trim().min(3).max(FORUM_TITLE_MAX_LENGTH).parse(getFormString(formData, "title"));
     const bodyText = z.string().trim().min(1).max(FORUM_BODY_MAX_LENGTH).parse(getFormString(formData, "bodyText"));
     const imageUrl = validateImageUrl(getFormString(formData, "imageUrl"));
-    const post = await prisma.post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
+    const post = await getPrisma().post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
     if (!post || post.userId !== databaseUser.id || post.deletedAt) return { ok: false, message: "You cannot edit this discussion." };
 
-    await prisma.post.update({
+    await getPrisma().post.update({
       where: { id: postId },
       data: { title, bodyText: normalizeForumText(bodyText), imageString: imageUrl || null, editedAt: new Date(), lastActivityAt: new Date() },
     });
@@ -220,10 +220,10 @@ export async function deleteForumPost(formData: FormData): Promise<ForumActionRe
     const { databaseUser } = await getAuthenticatedDatabaseUser();
     await consumeRateLimit(rateLimits.post, databaseUser.id);
     const postId = postIdSchema.parse(getFormString(formData, "postId"));
-    const post = await prisma.post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
+    const post = await getPrisma().post.findUnique({ where: { id: postId }, select: { userId: true, deletedAt: true } });
     if (!post || post.userId !== databaseUser.id || post.deletedAt) return { ok: false, message: "You cannot delete this discussion." };
 
-    await prisma.post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
+    await getPrisma().post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
     revalidatePath("/forums");
     revalidatePath(`/forums/${postId}`);
     return { ok: true, postId };
@@ -240,18 +240,18 @@ export async function createForumReply(formData: FormData): Promise<ForumActionR
     const text = z.string().trim().min(1).max(FORUM_REPLY_MAX_LENGTH).parse(getFormString(formData, "text"));
     const parentIdValue = getFormString(formData, "parentId");
     const parentId = parentIdValue ? commentIdSchema.parse(parentIdValue) : null;
-    const post = await prisma.post.findUnique({ where: { id: postId }, select: { id: true, deletedAt: true } });
+    const post = await getPrisma().post.findUnique({ where: { id: postId }, select: { id: true, deletedAt: true } });
     if (!post || post.deletedAt) return { ok: false, message: "This discussion is no longer available." };
 
     let depth = 0;
     if (parentId) {
-      const parent = await prisma.comment.findUnique({ where: { id: parentId }, select: { postId: true, depth: true, deletedAt: true } });
+      const parent = await getPrisma().comment.findUnique({ where: { id: parentId }, select: { postId: true, depth: true, deletedAt: true } });
       if (!parent || parent.postId !== postId || parent.deletedAt) return { ok: false, message: "That reply is no longer available." };
       depth = parent.depth + 1;
       if (depth > FORUM_MAX_REPLY_DEPTH) return { ok: false, message: "Replies can only be nested three levels deep." };
     }
 
-    const comment = await prisma.$transaction(async (tx) => {
+    const comment = await getPrisma().$transaction(async (tx) => {
       const created = await tx.comment.create({
         data: { text: normalizeForumText(text), userId: databaseUser.id, postId, parentId, depth },
         select: { id: true },
@@ -273,10 +273,10 @@ export async function editForumReply(formData: FormData): Promise<ForumActionRes
     await consumeRateLimit(rateLimits.reply, databaseUser.id);
     const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
     const text = z.string().trim().min(1).max(FORUM_REPLY_MAX_LENGTH).parse(getFormString(formData, "text"));
-    const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
+    const comment = await getPrisma().comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
     if (!comment || comment.userId !== databaseUser.id || comment.deletedAt || !comment.postId) return { ok: false, message: "You cannot edit this reply." };
 
-    await prisma.comment.update({ where: { id: commentId }, data: { text: normalizeForumText(text), editedAt: new Date() } });
+    await getPrisma().comment.update({ where: { id: commentId }, data: { text: normalizeForumText(text), editedAt: new Date() } });
     revalidatePath(`/forums/${comment.postId}`);
     return { ok: true, commentId };
   } catch (error) {
@@ -289,10 +289,10 @@ export async function deleteForumReply(formData: FormData): Promise<ForumActionR
     const { databaseUser } = await getAuthenticatedDatabaseUser();
     await consumeRateLimit(rateLimits.reply, databaseUser.id);
     const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
-    const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
+    const comment = await getPrisma().comment.findUnique({ where: { id: commentId }, select: { userId: true, postId: true, deletedAt: true } });
     if (!comment || comment.userId !== databaseUser.id || comment.deletedAt || !comment.postId) return { ok: false, message: "You cannot delete this reply." };
 
-    await prisma.comment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
+    await getPrisma().comment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
     revalidatePath(`/forums/${comment.postId}`);
     return { ok: true, commentId };
   } catch (error) {
@@ -307,7 +307,7 @@ async function voteOnContent(formData: FormData, kind: "post" | "comment"): Prom
     const value = z.coerce.number().int().min(-1).max(1).parse(getFormString(formData, "value"));
     if (kind === "post") {
       const postId = postIdSchema.parse(getFormString(formData, "postId"));
-      const score = await prisma.$transaction(async (tx) => {
+      const score = await getPrisma().$transaction(async (tx) => {
         const post = await tx.post.findUnique({ where: { id: postId }, select: { id: true, score: true, deletedAt: true } });
         if (!post || post.deletedAt) throw new Error("This discussion is no longer available.");
         const existing = await tx.postVote.findUnique({ where: { userId_postId: { userId: databaseUser.id, postId } }, select: { value: true } });
@@ -323,7 +323,7 @@ async function voteOnContent(formData: FormData, kind: "post" | "comment"): Prom
     }
 
     const commentId = commentIdSchema.parse(getFormString(formData, "commentId"));
-    const score = await prisma.$transaction(async (tx) => {
+    const score = await getPrisma().$transaction(async (tx) => {
       const comment = await tx.comment.findUnique({ where: { id: commentId }, select: { score: true, postId: true, deletedAt: true } });
       if (!comment || comment.deletedAt || !comment.postId) throw new Error("This reply is no longer available.");
       const existing = await tx.commentVote.findUnique({ where: { userId_commentId: { userId: databaseUser.id, commentId } }, select: { value: true } });
@@ -360,19 +360,19 @@ export async function reportForumContent(formData: FormData): Promise<ForumActio
     const details = z.string().trim().max(500).parse(getFormString(formData, "details"));
 
     if (target === "post") {
-      const post = await prisma.post.findUnique({ where: { id: targetId }, select: { id: true, userId: true, deletedAt: true } });
+      const post = await getPrisma().post.findUnique({ where: { id: targetId }, select: { id: true, userId: true, deletedAt: true } });
       if (!post || post.deletedAt) return { ok: false, message: "This discussion is no longer available." };
       if (post.userId === databaseUser.id) return { ok: false, message: "You cannot report your own discussion." };
-      await prisma.moderationReport.upsert({
+      await getPrisma().moderationReport.upsert({
         where: { reporterId_postId: { reporterId: databaseUser.id, postId: targetId } },
         create: { reporterId: databaseUser.id, postId: targetId, reason, details: details || null },
         update: { reason, details: details || null, status: "OPEN", resolvedAt: null },
       });
     } else {
-      const comment = await prisma.comment.findUnique({ where: { id: targetId }, select: { id: true, userId: true, deletedAt: true } });
+      const comment = await getPrisma().comment.findUnique({ where: { id: targetId }, select: { id: true, userId: true, deletedAt: true } });
       if (!comment || comment.deletedAt) return { ok: false, message: "This reply is no longer available." };
       if (comment.userId === databaseUser.id) return { ok: false, message: "You cannot report your own reply." };
-      await prisma.moderationReport.upsert({
+      await getPrisma().moderationReport.upsert({
         where: { reporterId_commentId: { reporterId: databaseUser.id, commentId: targetId } },
         create: { reporterId: databaseUser.id, commentId: targetId, reason, details: details || null },
         update: { reason, details: details || null, status: "OPEN", resolvedAt: null },
@@ -392,7 +392,7 @@ export async function resolveModerationReport(formData: FormData): Promise<Forum
     if (!isAdmin(databaseUser.id)) return { ok: false, message: "Administrator access is required." };
     const reportId = z.string().cuid().parse(getFormString(formData, "reportId"));
     const status = z.enum(["RESOLVED", "DISMISSED"]).parse(getFormString(formData, "status"));
-    await prisma.moderationReport.update({ where: { id: reportId }, data: { status, resolvedAt: new Date() } });
+    await getPrisma().moderationReport.update({ where: { id: reportId }, data: { status, resolvedAt: new Date() } });
     revalidatePath("/admin/moderation");
     logger.info("moderation_report_resolved", { reportId, status, adminId: databaseUser.id });
     return { ok: true };

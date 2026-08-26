@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Clock3, MessageCircle, Sparkles } from "lucide-react";
 import { currentUser } from "@clerk/nextjs/server";
 import { notFound } from "next/navigation";
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 import { ForumDeleteDialog } from "@/components/ForumDeleteDialog";
 import { ForumPostEditor } from "@/components/ForumPostEditor";
 import { ForumReplies } from "@/components/ForumReplies";
@@ -22,7 +22,7 @@ const rules = ["Remember the human", "Be kind and specific", "Use spoiler warnin
 export default async function ForumDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await currentUser();
-  const post = await prisma.post.findUnique({
+  const post = await getPrisma().post.findUnique({
     where: { id },
     select: {
       id: true, title: true, bodyText: true, textContent: true, imageString: true,
@@ -37,7 +37,7 @@ export default async function ForumDetailPage({ params }: { params: Promise<{ id
   const [replies, postVote] = await Promise.all([
     getForumReplies(post.id, user?.id || null),
     user
-      ? prisma.postVote.findUnique({ where: { userId_postId: { userId: user.id, postId: post.id } }, select: { value: true } })
+      ? getPrisma().postVote.findUnique({ where: { userId_postId: { userId: user.id, postId: post.id } }, select: { value: true } })
       : Promise.resolve(null),
   ]);
   const viewerVote = postVote?.value || 0;

@@ -1,4 +1,4 @@
-import prisma from "@/app/db/prisma";
+import { getPrisma } from "@/app/db/prisma";
 import {
   decodeForumCursor,
   encodeForumCursor,
@@ -79,7 +79,7 @@ export async function getForumFeed({
     ],
   };
 
-  const posts = await prisma.post.findMany({
+  const posts = await getPrisma().post.findMany({
     where,
     select: postSelect,
     orderBy: [{ [activityField]: "desc" }, { id: "desc" }],
@@ -91,7 +91,7 @@ export async function getForumFeed({
   const voteMap = new Map<string, number>();
 
   if (viewerId && pagePosts.length > 0) {
-    const votes = await prisma.postVote.findMany({
+    const votes = await getPrisma().postVote.findMany({
       where: { userId: viewerId, postId: { in: pagePosts.map((post) => post.id) } },
       select: { postId: true, value: true },
     });
@@ -130,7 +130,7 @@ export async function getForumFeed({
 }
 
 export async function getForumReplies(postId: string, viewerId?: string | null): Promise<ForumReply[]> {
-  const comments = await prisma.comment.findMany({
+  const comments = await getPrisma().comment.findMany({
     where: { postId },
     select: {
       id: true,
@@ -149,7 +149,7 @@ export async function getForumReplies(postId: string, viewerId?: string | null):
 
   const voteMap = new Map<string, number>();
   if (viewerId && comments.length > 0) {
-    const votes = await prisma.commentVote.findMany({
+    const votes = await getPrisma().commentVote.findMany({
       where: { userId: viewerId, commentId: { in: comments.map((comment) => comment.id) } },
       select: { commentId: true, value: true },
     });

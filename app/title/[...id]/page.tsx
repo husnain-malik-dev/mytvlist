@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import dayjs from "dayjs";
 import { ArrowLeft, CalendarDays, Clock3, Film, Star, Tv } from "lucide-react";
 import { currentUser } from "@clerk/nextjs/server";
-import prisma from "../../db/prisma";
+import { getPrisma } from "../../db/prisma";
 import ShowDetailSlider from "../../../components/ShowDetailSlider";
 import TitleListForm from "@/components/TitleListForm";
 import { getShowPageData } from "@/lib/getMovies";
@@ -57,7 +57,7 @@ export default async function TitlePage({ params }: PageProps) {
   const title = data.title || data.name || decodeURIComponent(encodedTitle || "Untitled");
   const releaseDate = data.release_date || data.first_air_date;
   const userRating = user
-    ? await prisma.userlist.findUnique({
+    ? await getPrisma().userlist.findUnique({
         where: {
           userId_mediaType_showId: {
             userId: user.id,
