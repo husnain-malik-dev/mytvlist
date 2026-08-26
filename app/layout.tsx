@@ -93,7 +93,7 @@ export default function RootLayout({
 }) {
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <html lang="en">
+      <html lang="en" suppressHydrationWarning>
         <body className={`${inter.variable} min-h-screen bg-background font-sans text-foreground antialiased`}>
           <ThemeProvider
             attribute="class"

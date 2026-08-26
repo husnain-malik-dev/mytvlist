@@ -11,7 +11,7 @@
     "deepmerge-ts": "^8.0.0"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "build": "npm run build:next && npm run build:vinext",
     "build:next": "npm run prisma:generate && next build --webpack && npm run typecheck",
     "start": "next start",

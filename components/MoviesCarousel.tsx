@@ -42,8 +42,8 @@ function MoviesCarousel({
 
   return (
     <section className={clsx("mt-12 md:mt-16", className)}>
-      <header className="mb-5 flex items-end justify-between gap-4">
-        <div>
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:flex-nowrap sm:gap-4">
+        <div className="min-w-0">
           <p className="mb-1 text-[10px] font-extrabold uppercase tracking-[0.28em] text-primary">
             Discover
           </p>
@@ -55,19 +55,19 @@ function MoviesCarousel({
         </div>
 
         {showToggle && onToggle && (
-          <div className="flex shrink-0 items-center gap-2 rounded-full border border-border/70 bg-secondary/55 p-1">
+          <div className="flex max-w-full shrink-0 items-center gap-2 rounded-full border border-border/70 bg-secondary/55 p-1">
             <span className="hidden pl-2 text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground sm:inline">
               Explore
             </span>
-            <div className="flex items-center gap-1">
-              <Film className={clsx("h-3.5 w-3.5", isMovie ? "text-primary" : "text-muted-foreground")} />
+            <div className="flex shrink-0 items-center gap-1">
+              <Film aria-hidden="true" className={clsx("h-3.5 w-3.5 shrink-0", isMovie ? "text-primary" : "text-muted-foreground")} />
               <Switch
                 checked={!isMovie}
                 onCheckedChange={onToggle}
                 aria-label="Toggle between movies and TV shows"
-                className="h-5 w-9 data-[state=checked]:bg-primary data-[state=unchecked]:bg-border"
+                className="h-6 w-11 shrink-0 data-[state=checked]:bg-primary data-[state=unchecked]:bg-border"
               />
-              <Tv className={clsx("mr-1 h-3.5 w-3.5", !isMovie ? "text-primary" : "text-muted-foreground")} />
+              <Tv aria-hidden="true" className={clsx("h-3.5 w-3.5 shrink-0", !isMovie ? "text-primary" : "text-muted-foreground")} />
             </div>
           </div>
         )}

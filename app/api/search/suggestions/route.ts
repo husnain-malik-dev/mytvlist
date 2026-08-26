@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSearchedMulti } from "@/lib/getMovies";
 import { SearchSuggestion } from "@/typings";
-import { consumeRateLimit, getRequestIdentifier, RateLimitError, rateLimits } from "@/lib/rate-limit";
+import {
+  consumePublicRateLimit,
+  getPublicRequestIdentifier,
+  PublicRateLimitError,
+} from "@/lib/public-rate-limit";
 import { logger } from "@/lib/logger";
 
 const MAX_SUGGESTIONS = 8;
@@ -23,7 +27,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    await consumeRateLimit(rateLimits.search, getRequestIdentifier(request));
+    consumePublicRateLimit(
+      { name: "search", limit: 30, windowSeconds: 60 },
+      getPublicRequestIdentifier(request),
+    );
     const results = await getSearchedMulti(query);
     const suggestions: SearchSuggestion[] = results
       .filter(
@@ -48,7 +55,7 @@ export async function GET(request: NextRequest) {
       },
     );
   } catch (error) {
-    if (error instanceof RateLimitError) {
+    if (error instanceof PublicRateLimitError) {
       return NextResponse.json({ error: error.message }, { status: 429, headers: { "Retry-After": String(error.retryAfter) } });
     }
     logger.error("search_suggestions_failed", error);
