@@ -42,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npx prisma migrate deploy
       - run: npm run check
+      - run: npm run build:vinext
 
   secrets:
     runs-on: ubuntu-latest

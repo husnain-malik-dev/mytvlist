@@ -8,5 +8,5 @@ export default defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
-  globalIgnores([".next/**", ".tmp-test/**", "node_modules.preproduction-audit/**", "package-lock.preproduction-audit.json"]),
+  globalIgnores([".next/**", ".tmp-test/**", "dist/**", ".vinext/**", ".wrangler/**", "generated/**", "node_modules.preproduction-audit/**", "package-lock.preproduction-audit.json"]),
 ]);

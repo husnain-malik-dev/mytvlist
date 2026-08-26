@@ -4,7 +4,6 @@ const nonEmpty = z.string().trim().min(1);
 
 const serverEnvSchema = z.object({
   DATABASE_URL: nonEmpty,
-  DIRECT_URL: nonEmpty,
   TMDB_API_KEY: nonEmpty,
   CLERK_SECRET_KEY: nonEmpty,
   CLERK_WEBHOOK_SIGNING_SECRET: nonEmpty.optional(),

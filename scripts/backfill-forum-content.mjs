@@ -1,5 +1,6 @@
-const { loadEnvConfig } = require("@next/env");
-const { PrismaClient } = require("@prisma/client");
+import { loadEnvConfig } from "@next/env";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client.js";
 
 loadEnvConfig(process.cwd());
 
@@ -28,7 +29,10 @@ function normalize(value) {
 }
 
 async function main() {
-  const prisma = new PrismaClient();
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("DATABASE_URL is required");
+
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   try {
     const [posts, comments] = await Promise.all([
       prisma.post.findMany({

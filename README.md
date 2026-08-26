@@ -70,9 +70,50 @@ Configure Clerk to send `user.created`, `user.updated`, and `user.deleted` event
 
 1. Create separate production Clerk, Supabase, UploadThing, and TMDB credentials.
 2. Back up the database and run `npx prisma migrate deploy` through `DIRECT_URL`.
-3. Deploy the exact commit that passed CI.
-4. Verify `/api/health`, sign-in, webhook sync, watchlists, forum reports, and uploads.
-5. Keep the previous deployment available for rollback.
+3. Run `npm run build:vinext` and deploy the exact commit that passed CI with `npm run deploy:vinext`.
+4. Configure the Worker secrets and build variables in Cloudflare Workers. Keep `DIRECT_URL` in the migration environment only; the running Worker uses the pooled `DATABASE_URL`.
+5. Verify `/api/health`, sign-in, webhook sync, watchlists, forum reports, and uploads on the generated `workers.dev` URL.
+6. Add a custom domain only after the `workers.dev` smoke test passes, then update `NEXT_PUBLIC_APP_URL` and Clerk redirect/webhook settings.
+7. Keep the previous Worker version available for rollback.
+
+### Cloudflare Workers setup
+
+The production Worker is configured in `wrangler.jsonc` as `mytvlist`. The vinext build supports the existing App Router, server-rendered pages, route handlers, proxy, and Server Actions.
+
+For the GitHub-connected `mytvlist` Worker, use these Cloudflare build settings:
+
+- Root directory: `/`
+- Node.js version: `22`
+- Build command: `npm run build:vinext`
+- Deploy command: `npm run deploy:vinext`
+
+Add the values from `.env.example` to the Worker environment. Put `DATABASE_URL`, `TMDB_API_KEY`, Clerk server keys, and UploadThing keys in Secrets; add the `NEXT_PUBLIC_*` values, `SUPPORT_EMAIL`, `ADMIN_USER_IDS`, and `CSP_REPORT_ONLY` as variables available during both build and runtime. Do not add `DIRECT_URL` to the Worker; use it only when running migrations.
+
+Authenticate Wrangler once, then deploy from the repository root:
+
+```bash
+npx wrangler login
+npx prisma migrate deploy
+npm run build:vinext
+npm run deploy:vinext
+```
+
+For a local Worker-runtime preview, run `npm run start:vinext` in a second terminal after the build, then stop it before deploying.
+
+The Worker uses the existing PostgreSQL database through Prisma's `@prisma/adapter-pg` adapter. `nodejs_compat` is enabled in the generated Wrangler configuration.
+
+Store production secrets with Wrangler or the Cloudflare dashboard rather than committing them:
+
+```bash
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put TMDB_API_KEY
+npx wrangler secret put CLERK_SECRET_KEY
+npx wrangler secret put CLERK_WEBHOOK_SIGNING_SECRET
+npx wrangler secret put UPLOADTHING_TOKEN
+npx wrangler secret put UPLOADTHING_SECRET
+```
+
+Set `NEXT_PUBLIC_APP_URL` to the deployed URL and set `CSP_REPORT_ONLY=false` before opening public registration.
 
 Keep `DATABASE_URL` pooled and least-privileged. Use `DIRECT_URL` only for migrations. Enable Supabase backups and test a restore before opening registration. Never commit `.env` files or provider secrets.
 
