@@ -254,22 +254,32 @@ function validateShowId(externalId: string) {
   }
 }
 
-const tmdbClient = new TMDBClient(TMDB_BASE_URL, getTmdbApiKey());
+let tmdbClient: TMDBClient | undefined;
+
+function getTmdbClient() {
+  return (tmdbClient ??= new TMDBClient(TMDB_BASE_URL, getTmdbApiKey()));
+}
 
 // Export functions for backward compatibility
-export const getDiscoverMovies = tmdbClient.getDiscoverMovies.bind(tmdbClient);
-export const getSearchedMovies = tmdbClient.searchMovies.bind(tmdbClient);
-export const getSearchedMulti = tmdbClient.searchMulti.bind(tmdbClient);
-export const getUpcomingMovies = tmdbClient.getUpcomingMovies.bind(tmdbClient);
-export const getTrendingMovies = tmdbClient.getTrendingMovies.bind(tmdbClient);
-export const getTopRatedMovies = tmdbClient.getTopRatedMovies.bind(tmdbClient);
-export const getPopularMovies = tmdbClient.getPopularMovies.bind(tmdbClient);
-export const getTrendingTv = tmdbClient.getTrendingTv.bind(tmdbClient);
-export const getTopRatedTv = tmdbClient.getTopRatedTv.bind(tmdbClient);
-export const getPopularTv = tmdbClient.getPopularTv.bind(tmdbClient);
-export const getShowById = tmdbClient.getShowById.bind(tmdbClient);
-export const getShowPageData = tmdbClient.getShowPageData.bind(tmdbClient);
-export const getShowCredits = tmdbClient.getShowCredits.bind(tmdbClient);
-export const getSimilarShows = tmdbClient.getSimilarShows.bind(tmdbClient);
-export const getRecommendations = tmdbClient.getRecommendations.bind(tmdbClient);
-export const getMovieGenres = tmdbClient.getMovieGenres.bind(tmdbClient);
+export const getDiscoverMovies = (genreId?: string, keywords?: string) =>
+  getTmdbClient().getDiscoverMovies(genreId, keywords);
+export const getSearchedMovies = (term: string) => getTmdbClient().searchMovies(term);
+export const getSearchedMulti = (term: string) => getTmdbClient().searchMulti(term);
+export const getUpcomingMovies = () => getTmdbClient().getUpcomingMovies();
+export const getTrendingMovies = () => getTmdbClient().getTrendingMovies();
+export const getTopRatedMovies = () => getTmdbClient().getTopRatedMovies();
+export const getPopularMovies = () => getTmdbClient().getPopularMovies();
+export const getTrendingTv = () => getTmdbClient().getTrendingTv();
+export const getTopRatedTv = () => getTmdbClient().getTopRatedTv();
+export const getPopularTv = () => getTmdbClient().getPopularTv();
+export const getShowById = (mediaType: MediaType, externalId: string) =>
+  getTmdbClient().getShowById(mediaType, externalId);
+export const getShowPageData = (mediaType: MediaType, externalId: string) =>
+  getTmdbClient().getShowPageData(mediaType, externalId);
+export const getShowCredits = (mediaType: MediaType, externalId: string) =>
+  getTmdbClient().getShowCredits(mediaType, externalId);
+export const getSimilarShows = (mediaType: MediaType, externalId: string) =>
+  getTmdbClient().getSimilarShows(mediaType, externalId);
+export const getRecommendations = (mediaType: MediaType, externalId: string) =>
+  getTmdbClient().getRecommendations(mediaType, externalId);
+export const getMovieGenres = () => getTmdbClient().getMovieGenres();
