@@ -95,15 +95,15 @@ export default function FAQPage() {
             {faqItems.map((item) => (
               <details
                 key={item.question}
-                className="group rounded-2xl border border-border/70 bg-card/35 px-5 py-4 open:bg-card/60"
+                className="group border-b border-border py-4"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-sm font-extrabold text-foreground marker:hidden [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-5 text-[15px] font-medium text-foreground marker:hidden [&::-webkit-details-marker]:hidden">
                   {item.question}
-                  <span className="text-xl font-normal leading-none text-primary transition-transform group-open:rotate-45" aria-hidden="true">
+                  <span className="text-xl font-light leading-none text-muted-foreground transition-transform duration-300 ease-out group-open:rotate-45" aria-hidden="true">
                     +
                   </span>
                 </summary>
-                <p className="mt-4 max-w-2xl border-t border-border/70 pt-4 text-sm leading-7 text-muted-foreground">
+                <p className="mt-3 max-w-2xl text-[15px] leading-7 text-muted-foreground animate-in fade-in-0 slide-in-from-top-1 duration-300">
                   {item.answer}
                 </p>
               </details>

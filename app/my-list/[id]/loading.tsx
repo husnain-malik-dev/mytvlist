@@ -1,55 +1,32 @@
-function Skeleton({ className }: { className: string }) {
-  return <div className={`animate-pulse rounded-xl bg-secondary/70 ${className}`} />;
-}
-
-function WatchlistSkeletonCard() {
+export default function MyListLoading() {
   return (
-    <div className="flex gap-3 rounded-2xl border border-border/70 bg-card/60 p-3 sm:gap-4 sm:p-4">
-      <Skeleton className="h-28 w-20 shrink-0 sm:h-32 sm:w-[5.5rem]" />
-      <div className="min-w-0 flex-1 space-y-3 py-1">
-        <Skeleton className="h-5 w-3/4" />
-        <Skeleton className="h-3 w-1/2" />
-        <Skeleton className="h-3 w-2/3" />
-        <Skeleton className="h-3 w-20" />
-      </div>
-    </div>
-  );
-}
-
-export default function WatchlistLoading() {
-  return (
-    <main className="min-h-screen bg-background pb-20 pt-[72px]">
-      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-        <header className="border-b border-border/70 py-8 sm:py-12">
-          <Skeleton className="h-3 w-36" />
-          <div className="mt-8 flex items-center gap-4">
-            <Skeleton className="h-14 w-14 rounded-2xl sm:h-16 sm:w-16" />
-            <div className="space-y-3">
-              <Skeleton className="h-3 w-28" />
-              <Skeleton className="h-10 w-64 sm:w-96" />
-              <Skeleton className="h-3 w-28" />
-            </div>
+    <main aria-busy="true" aria-label="Loading list" className="min-h-screen bg-background pb-24 pt-16">
+      <div className="mx-auto max-w-[1120px] px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-4 pb-10 pt-14 sm:pt-20">
+          <div className="skeleton h-14 w-14 rounded-full" />
+          <div>
+            <div className="skeleton h-9 w-48" />
+            <div className="skeleton mt-2 h-3 w-24 rounded-full" />
           </div>
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {Array.from({ length: 4 }, (_, index) => (
-              <div key={index} className="rounded-2xl border border-border/70 bg-card/45 p-4">
-                <Skeleton className="h-4 w-4" />
-                <Skeleton className="mt-4 h-8 w-14" />
-                <Skeleton className="mt-2 h-3 w-20" />
+        </div>
+        <div className="skeleton h-[86px] rounded-2xl" />
+        <div className="mt-10 flex gap-2 border-b border-border pb-4">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="skeleton h-7 w-20 rounded-full" />
+          ))}
+        </div>
+        <div className="mt-6 grid gap-3 lg:grid-cols-2">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="flex gap-4 rounded-2xl border border-border/70 p-4">
+              <div className="skeleton aspect-[2/3] w-20 rounded-lg" />
+              <div className="flex-1 py-1">
+                <div className="skeleton h-4 w-2/3 rounded-full" />
+                <div className="skeleton mt-2 h-3 w-1/4 rounded-full" />
+                <div className="skeleton mt-4 h-3 w-1/2 rounded-full" />
               </div>
-            ))}
-          </div>
-        </header>
-
-        <section className="pt-8">
-          <Skeleton className="h-3 w-16" />
-          <Skeleton className="mt-2 h-8 w-40" />
-          <div className="mt-5 grid gap-4 lg:grid-cols-2">
-            {Array.from({ length: 6 }, (_, index) => (
-              <WatchlistSkeletonCard key={index} />
-            ))}
-          </div>
-        </section>
+            </div>
+          ))}
+        </div>
       </div>
     </main>
   );

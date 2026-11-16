@@ -39,13 +39,13 @@ export function ForumReplyComposer({ postId, parentId = null, compact = false, o
     });
   }
 
-  if (!isLoaded) return <div className="h-28 animate-pulse rounded-2xl border border-border bg-card/50" />;
-  if (!userId) return <div className="rounded-2xl border border-border bg-card/50 p-5 text-center"><Reply className="mx-auto h-6 w-6 text-primary" /><p className="mt-2 text-sm text-muted-foreground">Sign in to join the conversation.</p><Button asChild size="sm" className="mt-4"><Link href="/sign-in">Sign in</Link></Button></div>;
+  if (!isLoaded) return <div className="h-28 skeleton rounded-2xl" />;
+  if (!userId) return <div className="rounded-2xl border border-border bg-card/50 p-5 text-center"><Reply className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm text-muted-foreground">Sign in to join the conversation.</p><Button asChild size="sm" className="mt-4"><Link href="/sign-in">Sign in</Link></Button></div>;
 
   return <form onSubmit={submit} className={`rounded-2xl border border-border bg-card/60 ${compact ? "p-3" : "p-4 sm:p-5"}`}>
     <input type="hidden" name="postId" value={postId} />
     <input type="hidden" name="parentId" value={parentId || ""} />
-    <textarea name="text" value={text} onChange={(event) => setText(event.target.value)} maxLength={FORUM_REPLY_MAX_LENGTH} rows={compact ? 3 : 5} placeholder={parentId ? "Write a reply..." : "Add something thoughtful to the discussion..."} className="w-full resize-y rounded-xl border border-border bg-secondary/50 px-3 py-3 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20" />
+    <textarea name="text" value={text} onChange={(event) => setText(event.target.value)} maxLength={FORUM_REPLY_MAX_LENGTH} rows={compact ? 3 : 5} placeholder={parentId ? "Write a reply..." : "Add something thoughtful to the discussion..."} className="w-full resize-y rounded-xl border border-border bg-secondary/50 px-3 py-3 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/30" />
     <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between"><div className="text-xs text-destructive">{error}</div><div className="flex items-center justify-end gap-3"><span className="text-xs text-muted-foreground">{text.length}/{FORUM_REPLY_MAX_LENGTH}</span><Button type="submit" disabled={isPending || !text.trim()} size="sm">{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Send className="mr-2 h-3.5 w-3.5" />Reply</>}</Button></div></div>
   </form>;
 }

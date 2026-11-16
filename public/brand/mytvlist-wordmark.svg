@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 40" role="img" aria-label="mytvlist">
+  <!-- mytvlist wordmark: the dot of the i is the amber on-air light.
+       Text uses Geist (as on the site); the "i" is drawn as shapes so the dot is exact. -->
+  <g fill="#F1F1F3" font-family="Geist, -apple-system, 'Segoe UI', sans-serif" font-size="28" font-weight="600" letter-spacing="-0.6">
+    <text x="0" y="29">mytvl</text>
+    <text x="112" y="29">st</text>
+  </g>
+  <rect x="100.5" y="12.5" width="4" height="16.5" rx="2" fill="#F1F1F3"/>
+  <circle cx="102.5" cy="6.5" r="2.9" fill="#F59E2E"/>
+</svg>

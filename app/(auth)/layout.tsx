@@ -8,7 +8,7 @@ export default function AuthLayout({
   return (
     <>
       <AuthScrollReset />
-      <section className="flex min-h-[calc(100vh-72px)] items-start justify-center px-4 pb-20 pt-32 sm:px-6">
+      <section className="flex min-h-[calc(100vh-64px)] items-start justify-center px-4 pb-24 pt-28 sm:px-6 sm:pt-32">
         {children}
       </section>
     </>

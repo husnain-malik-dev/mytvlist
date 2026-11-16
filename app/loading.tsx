@@ -1,35 +1,20 @@
 export default function Loading() {
   return (
-    <main
-      aria-busy="true"
-      aria-label="Loading page"
-      className="min-h-screen bg-background pb-20 pt-[72px]"
-    >
-      <div className="mx-auto max-w-[1440px] animate-pulse px-4 sm:px-6 lg:px-10">
-        <div className="border-b border-border/70 py-10 sm:py-14">
-          <div className="h-3 w-36 rounded-full bg-secondary/75" />
-          <div className="mt-8 h-3 w-28 rounded-full bg-secondary/75" />
-          <div className="mt-4 h-14 w-full max-w-2xl rounded-xl bg-secondary/75 sm:h-16" />
-          <div className="mt-5 h-4 w-full max-w-3xl rounded-full bg-secondary/75" />
-          <div className="mt-3 h-4 w-2/3 max-w-2xl rounded-full bg-secondary/75" />
+    <main aria-busy="true" aria-label="Loading" className="min-h-screen bg-background pb-24 pt-16">
+      <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+        <div className="pb-10 pt-14 sm:pt-20">
+          <div className="skeleton h-3.5 w-24 rounded-full" />
+          <div className="skeleton mt-4 h-10 w-full max-w-md" />
+          <div className="skeleton mt-4 h-3.5 w-40 rounded-full" />
         </div>
-
-        <div className="space-y-10 py-10 sm:py-14">
-          <div className="h-7 w-64 rounded-lg bg-secondary/75" />
-          <div className="space-y-4">
-            <div className="h-4 w-full rounded-full bg-secondary/75" />
-            <div className="h-4 w-full rounded-full bg-secondary/75" />
-            <div className="h-4 w-4/5 rounded-full bg-secondary/75" />
-          </div>
-
-          <div className="h-7 w-72 rounded-lg bg-secondary/75" />
-          <div className="space-y-4">
-            <div className="h-4 w-full rounded-full bg-secondary/75" />
-            <div className="h-4 w-full rounded-full bg-secondary/75" />
-            <div className="h-4 w-3/5 rounded-full bg-secondary/75" />
-          </div>
-
-          <div className="h-28 w-full rounded-2xl bg-secondary/75" />
+        <div className="flex gap-4 overflow-hidden">
+          {Array.from({ length: 7 }, (_, index) => (
+            <div key={index} className="w-[40%] shrink-0 sm:w-[24%] md:w-[19%] lg:w-[15.5%] xl:w-[13.6%]">
+              <div className="skeleton aspect-[2/3]" />
+              <div className="skeleton mt-3 h-3 w-3/4 rounded-full" />
+              <div className="skeleton mt-2 h-2.5 w-1/3 rounded-full" />
+            </div>
+          ))}
         </div>
       </div>
     </main>

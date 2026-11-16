@@ -162,7 +162,7 @@ function SearchInput({
     <form onSubmit={submitSearch} className="relative w-full">
       <Search
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
       />
       <Input
         type="search"
@@ -176,9 +176,9 @@ function SearchInput({
         aria-activedescendant={
           activeIndex >= 0 ? `search-suggestion-${activeIndex}` : undefined
         }
-        placeholder="Search titles"
+        placeholder="Search"
         autoFocus={autoFocus}
-        className={`h-9 border-border/70 bg-secondary/60 pl-9 pr-3 text-xs placeholder:text-muted-foreground/80 focus-visible:ring-primary ${inputClassName || ""}`}
+        className={`h-9 pl-9 pr-3 text-[13px] [&::-webkit-search-cancel-button]:hidden ${inputClassName || ""}`}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={handleKeyDown}
         onFocus={() => {
@@ -193,14 +193,14 @@ function SearchInput({
         <div
           className={
             mobileDropdown
-              ? "absolute left-1/2 right-auto top-full z-[80] mt-2 w-[calc(100vw-1.5rem)] max-w-[340px] -translate-x-1/2 overflow-hidden rounded-2xl border border-border bg-popover/95 p-1 text-popover-foreground shadow-2xl shadow-black/30 backdrop-blur-xl"
-              : "absolute right-0 top-full z-[80] mt-2 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-popover/95 p-1 text-popover-foreground shadow-2xl shadow-black/30 backdrop-blur-xl"
+              ? "absolute left-1/2 right-auto top-full z-[80] mt-2 w-[calc(100vw-1.5rem)] max-w-[360px] -translate-x-1/2 overflow-hidden rounded-2xl border border-border bg-popover/95 p-1.5 text-popover-foreground shadow-[0_24px_64px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl animate-in fade-in-0 slide-in-from-top-1 duration-200"
+              : "absolute right-0 top-full z-[80] mt-2 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-popover/95 p-1.5 text-popover-foreground shadow-[0_24px_64px_-16px_rgba(0,0,0,0.8)] backdrop-blur-xl animate-in fade-in-0 slide-in-from-top-1 duration-200"
           }
         >
           {isLoading && (
             <div className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              Searching titles...
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Searching…
             </div>
           )}
 
@@ -225,10 +225,10 @@ function SearchInput({
                     type="button"
                     role="option"
                     aria-selected={activeIndex === index}
-                    className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors ${
+                    className={`flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors duration-150 ${
                       activeIndex === index
-                        ? "bg-primary/15"
-                        : "hover:bg-secondary/80"
+                        ? "bg-accent"
+                        : "hover:bg-accent/70"
                     }`}
                     onMouseDown={(event) => {
                       event.preventDefault();
@@ -241,21 +241,21 @@ function SearchInput({
                         alt=""
                         width={32}
                         height={48}
-                        className="h-12 w-8 shrink-0 rounded object-cover"
+                        className="h-12 w-8 shrink-0 rounded-md object-cover"
                       />
                     ) : (
-                      <span className="flex h-12 w-8 shrink-0 items-center justify-center rounded bg-secondary text-[9px] text-muted-foreground">
+                      <span className="flex h-12 w-8 shrink-0 items-center justify-center rounded-md bg-secondary text-[10px] text-muted-foreground">
                         N/A
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-bold text-foreground">
+                      <span className="block truncate text-[13px] font-medium text-foreground">
                         {suggestion.title}
                       </span>
-                      <span className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
-                        <span>{suggestion.mediaType === "tv" ? "TV Show" : "Movie"}</span>
+                      <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>{suggestion.mediaType === "tv" ? "Series" : "Movie"}</span>
                         {suggestion.voteAverage > 0 && (
-                          <span className="flex items-center gap-1 text-primary">
+                          <span className="flex items-center gap-1 font-mono text-[11px] text-rating">
                             <Star className="h-2.5 w-2.5 fill-current" />
                             {suggestion.voteAverage.toFixed(1)}
                           </span>

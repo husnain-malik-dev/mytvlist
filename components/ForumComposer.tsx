@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ImagePlus, Loader2, MessageSquarePlus, X } from "lucide-react";
+import { ImagePlus, Loader2, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
@@ -57,14 +57,14 @@ export function ForumComposer({ standalone = false }: ForumComposerProps) {
   }
 
   if (!isLoaded) {
-    return <div className="h-48 animate-pulse rounded-2xl border border-border bg-card/60" />;
+    return <div className="h-48 skeleton rounded-2xl" />;
   }
 
   if (!userId) {
     return (
-      <Card className="border-border bg-card/70 p-6 shadow-xl shadow-black/10">
+      <Card className="border-border bg-card/70 p-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary"><MessageSquarePlus className="h-5 w-5" /></div>
+          
           <div className="flex-1"><p className="font-semibold text-foreground">Join the conversation</p><p className="text-sm text-muted-foreground">Sign in to start a discussion or reply.</p></div>
           <Button asChild><Link href="/sign-in">Sign in</Link></Button>
         </div>
@@ -73,21 +73,21 @@ export function ForumComposer({ standalone = false }: ForumComposerProps) {
   }
 
   return (
-    <Card className={`border-border bg-card/70 shadow-xl shadow-black/10 ${standalone ? "p-5 sm:p-7" : "p-4 sm:p-5"}`}>
+    <Card className={`border-border bg-card/60 ${standalone ? "p-5 sm:p-7" : "p-4 sm:p-5"}`}>
       <div className="mb-5 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary"><MessageSquarePlus className="h-5 w-5" /></div>
-        <div><h1 className="text-lg font-bold text-foreground">{standalone ? "Start a discussion" : "What are you watching?"}</h1><p className="text-sm text-muted-foreground">Share a thought, question, or recommendation with the community.</p></div>
+        
+        <div><h1 className="text-[17px] font-semibold tracking-tight text-foreground">{standalone ? "Start a discussion" : "What are you watching?"}</h1><p className="text-sm text-muted-foreground">Share a thought, question, or recommendation with the community.</p></div>
       </div>
 
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <label htmlFor="forum-title" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Title</label>
-          <input id="forum-title" name="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={FORUM_TITLE_MAX_LENGTH} placeholder="Give your discussion a clear title" className="h-12 w-full rounded-xl border border-border bg-secondary/60 px-4 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20" />
+          <label htmlFor="forum-title" className="mb-1.5 block text-xs font-medium text-muted-foreground">Title</label>
+          <input id="forum-title" name="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={FORUM_TITLE_MAX_LENGTH} placeholder="Give your discussion a clear title" className="h-11 w-full rounded-xl border border-input bg-secondary/60 px-4 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 hover:border-foreground/15 focus:border-foreground/30" />
           {fieldErrors.title && <p className="mt-1 text-xs text-destructive">{fieldErrors.title}</p>}
         </div>
         <div>
-          <label htmlFor="forum-body" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Body</label>
-          <textarea id="forum-body" name="bodyText" value={bodyText} onChange={(event) => setBodyText(event.target.value)} maxLength={FORUM_BODY_MAX_LENGTH} rows={standalone ? 9 : 5} placeholder="What would you like to talk about?" className="min-h-32 w-full resize-y rounded-xl border border-border bg-secondary/60 px-4 py-3 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20" />
+          <label htmlFor="forum-body" className="mb-1.5 block text-xs font-medium text-muted-foreground">Body</label>
+          <textarea id="forum-body" name="bodyText" value={bodyText} onChange={(event) => setBodyText(event.target.value)} maxLength={FORUM_BODY_MAX_LENGTH} rows={standalone ? 9 : 5} placeholder="What would you like to talk about?" className="min-h-32 w-full resize-y rounded-xl border border-input bg-secondary/60 px-4 py-3 text-[15px] leading-6 text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 hover:border-foreground/15 focus:border-foreground/30" />
           <div className="mt-1 flex justify-between gap-3 text-xs text-muted-foreground"><span>{fieldErrors.bodyText || "Plain text keeps discussions quick and readable."}</span><span className="shrink-0 tabular-nums">{bodyText.length.toLocaleString()}/{FORUM_BODY_MAX_LENGTH.toLocaleString()}</span></div>
         </div>
 

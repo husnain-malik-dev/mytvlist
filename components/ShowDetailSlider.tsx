@@ -1,67 +1,86 @@
 "use client";
-import React from "react";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import ShowDetailCard from "./ShowDetailCard";
-import { MdChevronLeft, MdChevronRight } from "react-icons/md";
 import { Cast, Movie } from "@/typings";
 
 interface ShowDetailSliderProps {
   title: string;
   movies: (Movie | Cast)[];
-  rowID: number;
-  likeBtn: boolean;
 }
 
-const ShowDetailSlider = ({ title, movies, rowID, likeBtn }: ShowDetailSliderProps) => {
-  const slideLeft = () => {
-    var slider = document.getElementById("slider" + rowID);
-    if (slider) {
-      slider.scrollLeft = slider.scrollLeft - 500;
-    }
-  };
-  const slideRight = () => {
-    var slider = document.getElementById("slider" + rowID);
-    if (slider) {
-      slider.scrollLeft = slider.scrollLeft + 500;
-    }
+/** Native, snap-scrolling rail: trackpad/touch scrolling feels like the OS. */
+const ShowDetailSlider = ({ title, movies }: ShowDetailSliderProps) => {
+  const railRef = useRef<HTMLDivElement>(null);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+
+  const update = useCallback(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    setCanPrev(rail.scrollLeft > 4);
+    setCanNext(rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [update, movies]);
+
+  const scrollBy = (direction: 1 | -1) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    rail.scrollBy({ left: direction * rail.clientWidth * 0.85, behavior: "smooth" });
   };
 
-
+  if (!movies?.length) return null;
 
   return (
-    <>
-      <h2 className="font-display py-2 text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">
-        {title}
-      </h2>
-      <div className="group relative flex items-center">
-        <button
-          type="button"
-          onClick={slideLeft}
-          aria-label={`Previous ${title}`}
-          className="absolute left-0 z-10 hidden cursor-pointer rounded-full bg-background/80 text-foreground opacity-50 transition hover:opacity-100 group-hover:block"
-        >
-          <MdChevronLeft size={40} aria-hidden="true" />
-        </button>
-        <div
-          id={"slider" + rowID}
-          className="relative h-full w-full touch-pan-x overscroll-x-contain overflow-x-auto whitespace-nowrap scroll-smooth scrollbar-hide"
-        >
-          {(movies ?? []).map((item, id) => (
-                <ShowDetailCard key={id} item={item} likeBtn={likeBtn} />
-          ))}
+    <section className="mt-14">
+      <header className="mb-4 flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">{title}</h2>
+        <div className="hidden items-center md:flex">
+          <button
+            type="button"
+            onClick={() => scrollBy(-1)}
+            disabled={!canPrev}
+            aria-label={`Scroll ${title} back`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronLeft className="h-[18px] w-[18px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollBy(1)}
+            disabled={!canNext}
+            aria-label={`Scroll ${title} forward`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronRight className="h-[18px] w-[18px]" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={slideRight}
-          aria-label={`Next ${title}`}
-          className="absolute right-0 z-10 hidden cursor-pointer rounded-full bg-background/80 text-foreground opacity-50 transition hover:opacity-100 group-hover:block"
-        >
-          <MdChevronRight size={40} aria-hidden="true" />
-        </button>
+      </header>
+      <div
+        ref={railRef}
+        onScroll={update}
+        className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 pb-2 scrollbar-hide sm:gap-4"
+        style={
+          canNext
+            ? {
+                WebkitMaskImage: "linear-gradient(90deg, #000 calc(100% - 64px), transparent)",
+                maskImage: "linear-gradient(90deg, #000 calc(100% - 64px), transparent)",
+              }
+            : undefined
+        }
+      >
+        {movies.map((item, index) => (
+          <ShowDetailCard key={`${item.id}-${index}`} item={item} />
+        ))}
       </div>
-    </>
+    </section>
   );
 };
 
 export default ShowDetailSlider;
-
-

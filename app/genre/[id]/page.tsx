@@ -50,25 +50,16 @@ async function GenrePage({ params, searchParams }: Props) {
   const basePath = `/genre/${id}`;
 
   return (
-    <main className="min-h-screen bg-background pb-20 pt-[72px]">
-      <div className="mx-auto max-w-[1120px] px-4 sm:px-6 lg:px-8">
-        <header className="border-b border-border/70 py-10 sm:py-14">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.3em] text-primary">
-            Genre library
+    <main className="min-h-screen bg-background pb-24 pt-16">
+      <div className="mx-auto max-w-[960px] px-4 sm:px-6 lg:px-8">
+        <header className="pb-6 pt-14 sm:pt-20">
+          <p className="text-[13px] text-muted-foreground">Genre</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+            {genreName}
+          </h1>
+          <p className="mt-3 font-mono text-xs text-muted-foreground">
+            {data.total_results.toLocaleString()} movies · most popular first
           </p>
-          <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-4xl">
-                {genreName} <span className="text-primary">movies</span>
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Popular movies in the {genreName.toLowerCase()} genre.
-              </p>
-            </div>
-            <span className="w-fit rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold text-muted-foreground">
-              {data.total_results.toLocaleString()} {data.total_results === 1 ? "movie" : "movies"}
-            </span>
-          </div>
         </header>
 
         <TitleSearchResults movies={data.results.map((movie) => ({ ...movie, media_type: "movie" as const }))} />

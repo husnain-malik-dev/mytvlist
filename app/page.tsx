@@ -41,9 +41,10 @@ export default async function HomePage() {
 
   return (
     <main className="min-h-screen bg-background">
+      <h1 className="sr-only">My TV List — discover and track movies and TV shows</h1>
       <CarouselBanner movies={upcomingMovies} />
 
-      <section className="relative z-10 mx-auto max-w-[1440px] px-4 pb-16 pt-2 sm:px-6 lg:px-10">
+      <div className="relative z-10 mx-auto max-w-[1320px] px-4 pb-24 sm:px-6 lg:px-8">
         <MoviesCarouselClient
           trendingMovies={trendingMovies}
           topRatedMovies={topRatedMovies}
@@ -52,7 +53,7 @@ export default async function HomePage() {
           topRatedTv={topRatedTv}
           popularTv={popularTv}
         />
-      </section>
+      </div>
     </main>
   );
 }

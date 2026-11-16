@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { Inter } from "next/font/google";
-import { ThemeProvider } from "@/components/ThemeProvider";
+import { Geist, Geist_Mono } from "next/font/google";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { ClerkProvider } from "@clerk/nextjs";
@@ -12,31 +11,47 @@ import { getAppUrl } from "@/lib/env";
 
 export const metadata: Metadata = {
   metadataBase: new URL(getAppUrl()),
-  title: { default: "MY TV LIST", template: "%s | MY TV LIST" },
+  title: { default: "My TV List", template: "%s · My TV List" },
   description: "Your personal TV and movie tracking platform with community forums",
-  applicationName: "MY TV LIST",
+  applicationName: "My TV List",
   openGraph: {
     type: "website",
-    siteName: "MY TV LIST",
-    title: "MY TV LIST",
+    siteName: "My TV List",
+    title: "My TV List",
     description: "Discover movies and TV shows, build a watchlist, and join community discussions.",
     url: "/",
   },
   twitter: {
     card: "summary",
-    title: "MY TV LIST",
+    title: "My TV List",
     description: "Discover movies and TV shows, build a watchlist, and join community discussions.",
   },
   icons: {
-    icon: [{ url: "/my-tv-list-favicon.svg", type: "image/svg+xml" }],
+    icon: [
+      { url: "/my-tv-list-favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32.png", type: "image/png", sizes: "32x32" },
+    ],
     shortcut: [{ url: "/my-tv-list-favicon.svg", type: "image/svg+xml" }],
-    apple: [{ url: "/my-tv-list-favicon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
 };
 
-const inter = Inter({
+export const viewport: Viewport = {
+  themeColor: "#0A0A0B",
+  colorScheme: "dark",
+};
+
+// Geist: a neutral, Apple-like grotesque that renders the same on every OS.
+const sans = Geist({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-sans",
+  display: "swap",
+});
+
+// Used sparingly for numbers: years, runtimes, scores, counts.
+const mono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
   display: "swap",
 });
 
@@ -47,20 +62,13 @@ export default function RootLayout({
 }) {
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <html lang="en" suppressHydrationWarning>
-        <body className={`${inter.variable} min-h-screen bg-background font-sans text-foreground antialiased`}>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="dark"
-            enableSystem
-            disableTransitionOnChange
-          >
-            <Header />
-            {/* Each page renders its own main landmark element. */}
-            {children}
-            <Toaster />
-            <Footer />
-          </ThemeProvider>
+      <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+        <body className="min-h-screen overflow-x-clip bg-background font-sans text-[15px] text-foreground">
+          <Header />
+          {/* Each page renders its own main landmark element. */}
+          {children}
+          <Toaster />
+          <Footer />
         </body>
       </html>
     </ClerkProvider>

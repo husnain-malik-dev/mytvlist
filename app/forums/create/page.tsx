@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { ForumComposer } from "@/components/ForumComposer";
 import { Card } from "@/components/ui/card";
 
@@ -18,8 +18,8 @@ export default function CreateForumPage() {
         <ForumComposer standalone />
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card className="border-border bg-card/60 p-5">
-            <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary"><ShieldCheck className="h-4 w-4" /></div><h2 className="font-bold text-foreground">Posting basics</h2></div>
-            <ul className="mt-5 space-y-3">{guidelines.map((guideline) => <li key={guideline} className="flex gap-3 text-sm leading-5 text-muted-foreground"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{guideline}</li>)}</ul>
+            <div className="flex items-center gap-3"><h2 className="font-semibold text-foreground">Posting basics</h2></div>
+            <ul className="mt-5 space-y-3">{guidelines.map((guideline) => <li key={guideline} className="flex gap-3 text-sm leading-5 text-muted-foreground"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/60" />{guideline}</li>)}</ul>
           </Card>
         </aside>
       </div>

@@ -40,18 +40,18 @@ export default function AboutPage() {
         <ContentSection title="Three things you can do here">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-border/70 bg-card/45 p-5">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-primary">01 / Discover</p>
-              <h3 className="mt-3 text-lg font-extrabold text-foreground">Find a good lead</h3>
+              <p className="font-mono text-xs text-muted-foreground">01 / Discover</p>
+              <h3 className="mt-3 text-lg font-semibold text-foreground">Find a good lead</h3>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Browse popular, trending, upcoming, and genre-based titles without losing the thread.</p>
             </div>
             <div className="rounded-2xl border border-border/70 bg-card/45 p-5">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-primary">02 / Keep</p>
-              <h3 className="mt-3 text-lg font-extrabold text-foreground">Build your list</h3>
+              <p className="font-mono text-xs text-muted-foreground">02 / Keep</p>
+              <h3 className="mt-3 text-lg font-semibold text-foreground">Build your list</h3>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Save movies and series, add your own score, and keep the next few choices close.</p>
             </div>
             <div className="rounded-2xl border border-border/70 bg-card/45 p-5">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-primary">03 / Talk</p>
-              <h3 className="mt-3 text-lg font-extrabold text-foreground">Compare notes</h3>
+              <p className="font-mono text-xs text-muted-foreground">03 / Talk</p>
+              <h3 className="mt-3 text-lg font-semibold text-foreground">Compare notes</h3>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Join forum discussions when you want a recommendation, a debate, or a place to unpack an ending.</p>
             </div>
           </div>
@@ -92,13 +92,13 @@ export default function AboutPage() {
           <div className="flex flex-wrap gap-3 pt-2">
             <Link
               href="/"
-              className="inline-flex items-center rounded-full bg-primary px-5 py-3 text-xs font-extrabold text-primary-foreground shadow-lg shadow-primary/15 transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground no-underline transition-colors hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               Start discovering
             </Link>
             <Link
               href="/forums"
-              className="inline-flex items-center rounded-full border border-border px-5 py-3 text-xs font-extrabold text-foreground transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex h-10 items-center rounded-full border border-border px-5 text-sm font-medium text-foreground no-underline transition-colors hover:border-foreground/25 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               Visit the forums
             </Link>

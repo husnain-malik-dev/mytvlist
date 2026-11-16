@@ -1,12 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-labelledby="favicon-title">
-  <title id="favicon-title">MY TV LIST</title>
-  <rect x="2" y="2" width="52" height="52" rx="16" fill="#F4B900" />
-  <path
-    d="M16.5 12.5h19v29l-9.5-5.75-9.5 5.75v-29Z"
-    fill="none"
-    stroke="#0D0F17"
-    stroke-linejoin="round"
-    stroke-width="3.25"
-  />
-  <path d="m23.5 20.75 10 6.25-10 6.25v-12.5Z" fill="#0D0F17" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- mytvlist favicon: the dotted i from the wordmark, its dot lit amber. -->
+  <rect width="32" height="32" rx="8" fill="#0A0A0B"/>
+  <rect x="14" y="13.5" width="4" height="11.5" rx="2" fill="#F1F1F3"/>
+  <circle cx="16" cy="8.6" r="2.6" fill="#F59E2E"/>
 </svg>

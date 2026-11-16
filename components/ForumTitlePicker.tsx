@@ -55,7 +55,7 @@ export function ForumTitlePicker({ value, onChange }: ForumTitlePickerProps) {
 
   if (value) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 p-2.5">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/50 p-2.5">
         <div className="flex min-w-0 items-center gap-3">
           {value.posterPath ? (
             <Image src={getImagePath(value.posterPath, false, "w185")} alt="" width={32} height={44} className="h-11 w-8 rounded object-cover" />
@@ -84,11 +84,11 @@ export function ForumTitlePicker({ value, onChange }: ForumTitlePickerProps) {
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
         placeholder="Attach a movie or TV show (optional)"
         autoComplete="off"
-        className="h-10 w-full rounded-xl border border-border bg-secondary/60 pl-10 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20"
+        className="h-10 w-full rounded-xl border border-border bg-secondary/60 pl-10 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/30"
       />
       {open && query.trim().length >= 2 && (
         <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-2xl">
-          {loading && <div className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin text-primary" />Searching titles...</div>}
+          {loading && <div className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Searching…</div>}
           {!loading && suggestions.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground">No matching titles found.</p>}
           {!loading && suggestions.map((suggestion) => (
             <button
@@ -107,7 +107,7 @@ export function ForumTitlePicker({ value, onChange }: ForumTitlePickerProps) {
                 <span className="block truncate text-xs font-semibold text-foreground">{suggestion.title}</span>
                 <span className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
                   {suggestion.mediaType === "tv" ? "TV show" : "Movie"}
-                  {suggestion.voteAverage > 0 && <span className="flex items-center gap-1 text-primary"><Star className="h-2.5 w-2.5 fill-current" />{suggestion.voteAverage.toFixed(1)}</span>}
+                  {suggestion.voteAverage > 0 && <span className="flex items-center gap-1 font-mono text-rating"><Star className="h-2.5 w-2.5 fill-current" />{suggestion.voteAverage.toFixed(1)}</span>}
                 </span>
               </span>
             </button>

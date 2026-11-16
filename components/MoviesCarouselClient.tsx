@@ -37,19 +37,19 @@ const MoviesCarouselClient = ({
     <>
       <MoviesCarousel
         movies={carouselStates[0] ? trendingMovies : trendingTv}
-        title={carouselStates[0] ? "Trending Movies" : "Trending TV"}
+        title="Trending this week"
         onToggle={() => handleToggle(0)}
         isMovie={carouselStates[0]} 
       />
       <MoviesCarousel
         movies={carouselStates[1] ? topRatedMovies : topRatedTv}
-        title={carouselStates[1] ? "Top Rated Movies" : "Top Rated TV"}
+        title="All-time favourites"
         onToggle={() => handleToggle(1)}
         isMovie={carouselStates[1]}
       />
       <MoviesCarousel
         movies={carouselStates[2] ? popularMovies : popularTv}
-        title={carouselStates[2] ? "Popular Movies" : "Popular TV"}
+        title="Popular right now"
         onToggle={() => handleToggle(2)}
         isMovie={carouselStates[2]}
       />

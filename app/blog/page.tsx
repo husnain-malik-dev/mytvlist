@@ -35,11 +35,11 @@ export default function BlogPage() {
         </ContentSection>
 
         <article className="border-t border-border/70 pt-8">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.25em] text-primary">Watching better / 01</p>
-          <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+          <p className="font-mono text-xs text-muted-foreground">Watching better / 01</p>
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             How to build a watchlist you will actually use
           </h2>
-          <div className="mt-4 space-y-4 text-sm leading-7 text-muted-foreground">
+          <div className="mt-4 space-y-4 text-[15px] leading-7 text-muted-foreground">
             <p>
               Start with a limit. Ten titles you genuinely want to see are
               more useful than a hundred titles you vaguely approved. When a
@@ -57,11 +57,11 @@ export default function BlogPage() {
         </article>
 
         <article className="border-t border-border/70 pt-8">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.25em] text-primary">Finding the next story / 02</p>
-          <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+          <p className="font-mono text-xs text-muted-foreground">Finding the next story / 02</p>
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             What to do when everything looks the same
           </h2>
-          <div className="mt-4 space-y-4 text-sm leading-7 text-muted-foreground">
+          <div className="mt-4 space-y-4 text-[15px] leading-7 text-muted-foreground">
             <p>
               When recommendations blur together, stop searching by score for
               a moment. Search by the feeling you want: tense, funny, strange,
@@ -79,11 +79,11 @@ export default function BlogPage() {
         </article>
 
         <article className="border-t border-border/70 pt-8">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.25em] text-primary">Long-form watching / 03</p>
-          <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+          <p className="font-mono text-xs text-muted-foreground">Long-form watching / 03</p>
+          <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Why a good TV watchlist needs an exit strategy
           </h2>
-          <div className="mt-4 space-y-4 text-sm leading-7 text-muted-foreground">
+          <div className="mt-4 space-y-4 text-[15px] leading-7 text-muted-foreground">
             <p>
               Series ask for a different kind of commitment. Before saving one,
               look at the number of seasons and episodes, then be honest about

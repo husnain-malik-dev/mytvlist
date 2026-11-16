@@ -30,7 +30,7 @@ export default function ListPrivacyToggle({ initialPrivate }: { initialPrivate: 
   }
 
   return (
-    <label className="inline-flex w-fit cursor-pointer items-center gap-3 rounded-full border border-border bg-card/60 px-4 py-2 text-xs font-bold text-muted-foreground">
+    <label className="inline-flex w-fit cursor-pointer items-center gap-3 rounded-full border border-border bg-card/60 px-4 py-2 text-xs font-semibold text-muted-foreground">
       {isPrivate ? <Lock className="h-3.5 w-3.5" aria-hidden="true" /> : <Globe className="h-3.5 w-3.5" aria-hidden="true" />}
       {isPrivate ? "Private list" : "Public list"}
       <Switch checked={isPrivate} onCheckedChange={toggle} disabled={isPending} aria-label="Make my list private" />

@@ -26,16 +26,16 @@ import {
 const NO_RATING = "none";
 
 const ratingLabels = [
-  { value: "10", label: "(10) Masterpiece" },
-  { value: "9", label: "(9) Great" },
-  { value: "8", label: "(8) Very Good" },
-  { value: "7", label: "(7) Good" },
-  { value: "6", label: "(6) Fine" },
-  { value: "5", label: "(5) Average" },
-  { value: "4", label: "(4) Bad" },
-  { value: "3", label: "(3) Very Bad" },
-  { value: "2", label: "(2) Horrible" },
-  { value: "1", label: "(1) Appalling" },
+  { value: "10", label: "10 · Masterpiece" },
+  { value: "9", label: "9 · Great" },
+  { value: "8", label: "8 · Very good" },
+  { value: "7", label: "7 · Good" },
+  { value: "6", label: "6 · Fine" },
+  { value: "5", label: "5 · Average" },
+  { value: "4", label: "4 · Bad" },
+  { value: "3", label: "3 · Very bad" },
+  { value: "2", label: "2 · Horrible" },
+  { value: "1", label: "1 · Appalling" },
 ];
 
 export type TitleListEntry = {
@@ -139,17 +139,30 @@ export default function TitleListForm({
     });
   }
 
+  const selectClass = "h-10 w-full sm:w-auto sm:min-w-[150px]";
+
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
         save();
       }}
-      className="flex w-full max-w-xl flex-col gap-3"
+      className="flex w-full max-w-2xl flex-col gap-3"
     >
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <Button type="submit" disabled={isPending} className="col-span-2 h-10 px-5 sm:col-span-1">
+          {pendingAction === "save" ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : saved ? (
+            <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+          )}
+          {pendingAction === "save" ? "Saving…" : saved ? "Update" : "Add to list"}
+        </Button>
+
         <Select value={status} onValueChange={(value) => setStatus(value as WatchStatus)}>
-          <SelectTrigger aria-label="Watch status" className="h-10 w-full rounded-full border-border/70 bg-card/80 text-xs sm:w-[160px]">
+          <SelectTrigger aria-label="Watch status" className={selectClass}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -162,8 +175,8 @@ export default function TitleListForm({
         </Select>
 
         <Select value={rating} onValueChange={setRating}>
-          <SelectTrigger aria-label="Your rating" className="h-10 w-full rounded-full border-border/70 bg-card/80 text-xs sm:w-[170px]">
-            <SelectValue placeholder="Rate title" />
+          <SelectTrigger aria-label="Your rating" className={selectClass}>
+            <SelectValue placeholder="Rate" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_RATING}>No rating</SelectItem>
@@ -176,7 +189,7 @@ export default function TitleListForm({
         </Select>
 
         {isTv && (
-          <label className="col-span-2 flex h-10 items-center gap-2 rounded-full border border-border/70 bg-card/80 px-4 text-xs text-muted-foreground sm:col-span-1">
+          <label className="col-span-2 flex h-10 items-center gap-2 rounded-full border border-input bg-secondary/60 px-4 text-sm text-muted-foreground transition-colors focus-within:border-foreground/30 hover:border-foreground/15 sm:col-span-1">
             <span>Episodes</span>
             <input
               type="number"
@@ -186,57 +199,41 @@ export default function TitleListForm({
               value={episodes}
               onChange={(event) => setEpisodes(event.target.value)}
               placeholder="0"
-              className="w-14 bg-transparent text-center font-semibold text-foreground outline-none"
+              className="w-12 bg-transparent text-center font-mono text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               aria-label="Episodes watched"
             />
-            {totalEpisodes ? <span>/ {totalEpisodes}</span> : null}
+            {totalEpisodes ? <span className="font-mono">/ {totalEpisodes}</span> : null}
           </label>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={isPending}
-          className="h-10 gap-1.5 rounded-xl px-4 sm:min-w-[136px]"
-        >
-          {pendingAction === "save" ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : saved ? (
-            <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+      {saved && (
+        <div className="flex flex-wrap items-center gap-1 text-[13px]">
+          {isTv && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isPending || (!!totalEpisodes && Number(episodes) >= totalEpisodes)}
+              onClick={addEpisode}
+            >
+              {pendingAction === "episode" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              Watched next episode
+            </Button>
           )}
-          {pendingAction === "save" ? "Saving…" : saved ? "Update list" : "Add to list"}
-        </Button>
-
-        {saved && isTv && (
           <Button
             type="button"
             variant="ghost"
-            disabled={isPending || (!!totalEpisodes && Number(episodes) >= totalEpisodes)}
-            onClick={addEpisode}
-            className="h-10 gap-1 rounded-xl px-3 text-xs"
-          >
-            {pendingAction === "episode" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            Watched next episode
-          </Button>
-        )}
-
-        {saved && (
-          <Button
-            type="button"
-            variant="ghost"
+            size="sm"
             disabled={isPending}
             onClick={remove}
-            className="h-10 gap-1 rounded-xl px-3 text-xs text-muted-foreground hover:text-destructive"
+            className="hover:text-destructive"
           >
-            {pendingAction === "remove" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-            Remove
+            {pendingAction === "remove" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+            Remove from list
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 }

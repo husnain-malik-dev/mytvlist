@@ -1,99 +1,62 @@
-import Image from "next/image";
 import Link from "next/link";
+import { Menu } from "lucide-react";
+import { SignInButton, Show, UserButton } from "@clerk/nextjs";
+import { currentUser } from "@clerk/nextjs/server";
 import GenreDropdown from "./GenreDropdown";
+import { Logo } from "./Logo";
 import MobileSearch from "./MobileSearch";
+import { NavLink } from "./NavLink";
 import SearchInput from "./SearchInput";
-import Logo from "../public/Logo-concept.svg";
+import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Menu } from "lucide-react";
-import {
-  SignInButton,
-  Show,
-  UserButton,
-} from "@clerk/nextjs";
-import { currentUser } from "@clerk/nextjs/server";
-import { Button } from "./ui/button";
 
 async function Header() {
   const user = await currentUser();
-  const profileIdentifier = user
-    ? encodeURIComponent(user.username || user.id)
-    : "";
-
-  const navigationItems = [
-    {
-      href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in",
-      label: "TV List",
-    },
-    { href: "/forums", label: "Forums" },
-  ];
+  const profileIdentifier = user ? encodeURIComponent(user.username || user.id) : "";
+  const listHref = profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in";
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.06] bg-background/75 text-foreground shadow-[0_8px_30px_rgba(0,0,0,0.12)] backdrop-blur-xl">
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="flex h-[72px] items-center justify-between gap-4">
-          <Link href="/" aria-label="My TV List home" className="shrink-0">
-            <Image
-              src={Logo}
-              width={188}
-              height={56}
-              alt="MY TV LIST"
-              className="h-9 w-auto"
-              priority
-            />
-          </Link>
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-border/60 bg-background/70 backdrop-blur-xl backdrop-saturate-150">
+      <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Link href="/" aria-label="My TV List home" className="shrink-0 rounded-lg transition-opacity hover:opacity-80">
+          <Logo />
+        </Link>
 
-          <nav className="flex items-center gap-2 sm:gap-3 md:gap-5">
-            <div className="hidden items-center gap-5 text-sm font-semibold text-muted-foreground md:flex">
-              {navigationItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="transition-colors hover:text-foreground"
-                >
-                  {item.label}
-                </Link>
-              ))}
+        <nav aria-label="Main" className="flex items-center gap-2 sm:gap-3">
+          <div className="hidden items-center gap-5 md:flex">
+            <NavLink href={listHref} match="/my-list">My list</NavLink>
+            <NavLink href="/forums">Forums</NavLink>
+            <GenreDropdown />
+          </div>
 
-              <GenreDropdown />
-            </div>
+          <div className="ml-3 hidden w-44 transition-[width] duration-300 ease-out focus-within:w-72 md:block lg:w-52 lg:focus-within:w-80">
+            <SearchInput />
+          </div>
 
-            <div className="hidden w-32 md:block lg:w-56">
-              <SearchInput />
-            </div>
+          <div className="md:hidden">
+            <MobileSearch />
+          </div>
+          <div className="md:hidden">
+            <MobileMenu listHref={listHref} />
+          </div>
 
-            <div className="md:hidden">
-              <MobileDropdown profileIdentifier={profileIdentifier} />
-            </div>
+          <Show when="signed-out">
+            <SignInButton>
+              <Button size="sm" className="ml-1">Sign in</Button>
+            </SignInButton>
+          </Show>
 
-            <div className="md:hidden">
-              <MobileSearch />
-            </div>
-
-            <Show when="signed-out">
-              <SignInButton>
-                <Button
-                  variant="outline"
-                  className="h-9 rounded-full border-border/80 px-4 text-xs font-bold"
-                >
-                  Sign in
-                </Button>
-              </SignInButton>
-            </Show>
-
-            <Show when="signed-in">
+          <Show when="signed-in">
+            <div className="ml-1 flex h-8 w-8 items-center justify-center">
               <UserButton />
-            </Show>
-          </nav>
-        </div>
-
+            </div>
+          </Show>
+        </nav>
       </div>
     </header>
   );
@@ -101,38 +64,22 @@ async function Header() {
 
 export default Header;
 
-async function MobileDropdown({
-  profileIdentifier,
-}: {
-  profileIdentifier: string;
-}) {
-  const mobileItems = [
-    {
-      href: profileIdentifier ? `/my-list/${profileIdentifier}` : "/sign-in",
-      label: "TV List",
-    },
-    { href: "/forums", label: "Forums" },
-  ];
-
+function MobileMenu({ listHref }: { listHref: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Open navigation menu"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
       >
-        <Menu className="h-4 w-4" />
+        <Menu className="h-[18px] w-[18px]" />
       </DropdownMenuTrigger>
-
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel>Explore</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {mobileItems.map((item) => (
-          <DropdownMenuItem key={item.href} className="cursor-pointer">
-            <Link href={item.href} className="w-full">
-              {item.label}
-            </Link>
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="end" sideOffset={8} className="w-48">
+        <DropdownMenuItem asChild>
+          <Link href={listHref}>My list</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/forums">Forums</Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

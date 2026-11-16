@@ -30,7 +30,7 @@ export default function EpisodeProgressButton({ showId }: { showId: string }) {
       type="button"
       onClick={addEpisode}
       disabled={isPending}
-      className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-[11px] font-bold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-60"
+      className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground active:scale-[0.97] disabled:opacity-50"
     >
       {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
       Watched next episode

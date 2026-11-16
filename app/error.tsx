@@ -1,13 +1,13 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 export default function Error({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-3xl font-bold">Something went wrong</h1>
-      <p className="text-gray-400">Please try again. If the problem continues, check the service configuration.</p>
-      <button type="button" onClick={() => reset()} className="rounded-full bg-primary px-5 py-2 font-semibold text-primary-foreground hover:bg-primary/90">
-        Try again
-      </button>
-    </div>
+    <main className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center px-6 pt-16 text-center">
+      <h1 className="text-2xl font-semibold tracking-tight">Something went wrong</h1>
+      <p className="mt-2 text-[15px] text-muted-foreground">Please try again in a moment.</p>
+      <Button onClick={() => reset()} className="mt-7">Try again</Button>
+    </main>
   );
 }
