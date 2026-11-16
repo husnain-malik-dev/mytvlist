@@ -35,8 +35,10 @@ export function getAppUrl() {
   return process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "http://localhost:3000";
 }
 
-export function getSupportEmail() {
-  return process.env.SUPPORT_EMAIL || "support@example.com";
+/** Returns the configured support address, or null when none is set (callers hide it). */
+export function getSupportEmail(): string | null {
+  const email = process.env.SUPPORT_EMAIL?.trim();
+  return email && z.string().email().safeParse(email).success ? email : null;
 }
 
 export function isAdmin(userId: string | null | undefined) {

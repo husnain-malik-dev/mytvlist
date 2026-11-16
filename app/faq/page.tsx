@@ -3,7 +3,7 @@ import {
   ContentSection,
   StaticPageShell,
 } from "@/components/StaticPageShell";
-import { getSupportEmail } from "@/lib/env";
+import SupportEmailLink from "@/components/SupportEmailLink";
 
 export const metadata: Metadata = {
   title: "FAQ | MY TV LIST",
@@ -65,7 +65,6 @@ const faqItems = [
 ];
 
 export default function FAQPage() {
-  const supportEmail = getSupportEmail();
   const faqStructuredData = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -112,7 +111,7 @@ export default function FAQPage() {
           </div>
         </ContentSection>
 
-        <ContentSection title="Still stuck?"><p>For account or privacy questions, email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>. For a discussion about a title, the forums are the best place to compare notes with other members.</p></ContentSection>
+        <ContentSection title="Still stuck?"><p>For account or privacy questions, email <SupportEmailLink />. For a discussion about a title, the forums are the best place to compare notes with other members.</p></ContentSection>
       </div>
     </StaticPageShell>
   );

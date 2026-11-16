@@ -1,12 +1,15 @@
 import { SearchResults, ShowDetails, ShowCredits, Movie } from "@/typings";
 import { getTmdbApiKey } from "@/lib/env";
+import { logger } from "@/lib/logger";
 import { MediaType } from "@/lib/routes";
 
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+/** TMDB refuses pages above 500. */
+export const TMDB_MAX_PAGE = 500;
 
 interface TMDBOptions {
   cacheTime?: number;
-  additionalParams?: Record<string, string>;
+  params?: Record<string, string>;
 }
 
 export type ShowPageData = {
@@ -16,141 +19,103 @@ export type ShowPageData = {
   recommendations: SearchResults;
 };
 
+/** Params that only make sense for list/discover/search endpoints. */
+const LIST_DEFAULTS = { include_adult: "false", language: "en-US", page: "1" };
+
 class TMDBClient {
-  private baseURL: string;
-  private apiKey: string;
+  constructor(
+    private readonly baseURL: string,
+    private readonly apiKey: string,
+  ) {}
 
-  constructor(baseURL: string, apiKey: string) {
-    this.baseURL = baseURL;
-    this.apiKey = apiKey;
-  }
-
-  private async fetchFromTMDB(
-    endpoint: string,
-    options: TMDBOptions = {},
-  ): Promise<unknown> {
+  private async fetchFromTMDB(endpoint: string, options: TMDBOptions = {}): Promise<unknown> {
     const url = new URL(`${this.baseURL}${endpoint}`);
-
-    // Set API key as query parameter (TMDB v3 standard)
     url.searchParams.set("api_key", this.apiKey);
-
-    // Set default params
-    url.searchParams.set("include_adult", "false");
-    url.searchParams.set("include_video", "false");
-    url.searchParams.set("sort_by", "popularity.desc");
-    url.searchParams.set("language", "en-US");
-    url.searchParams.set("page", "1");
-
-    // Set additional params
-    if (options.additionalParams) {
-      Object.entries(options.additionalParams).forEach(([key, value]) => {
-        url.searchParams.set(key, value);
-      });
+    for (const [key, value] of Object.entries(options.params ?? {})) {
+      url.searchParams.set(key, value);
     }
 
-    const fetchOptions: RequestInit = {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-      },
-      signal: AbortSignal.timeout(10_000),
-      next: {
-        revalidate: options.cacheTime ?? 60 * 60 * 24 * 7, // 7 days default
-      },
-    };
-
     try {
-      const response = await fetch(url.toString(), fetchOptions);
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(10_000),
+        next: { revalidate: options.cacheTime ?? 60 * 60 * 24 * 7 },
+      });
 
       if (!response.ok) {
         throw new Error(`TMDB API error: ${response.status} ${response.statusText}`);
       }
 
       const data: unknown = await response.json();
-
       if (!data || typeof data !== "object") {
         throw new Error("TMDB returned an invalid response");
       }
-
       return data;
     } catch (error) {
-      console.error("Error fetching from TMDB:", error);
+      logger.error("tmdb_request_failed", error, { endpoint });
       throw error;
     }
   }
 
-  async getDiscoverMovies(genreId?: string, keywords?: string): Promise<Movie[]> {
-    const params: Record<string, string> = {};
-    if (keywords?.trim()) params.with_keywords = keywords.trim();
-    if (genreId) {
-      if (!/^\d+$/.test(genreId)) throw new Error("Invalid genre ID");
-      params.with_genres = genreId;
-    }
-
-    const data = await this.fetchFromTMDB("/discover/movie", { additionalParams: params });
-    return getResults(data);
+  private list(endpoint: string, params: Record<string, string> = {}, cacheTime?: number) {
+    return this.fetchFromTMDB(endpoint, { params: { ...LIST_DEFAULTS, ...params }, cacheTime });
   }
 
-  async searchMovies(term: string): Promise<Movie[]> {
-    const normalizedTerm = normalizeSearchTerm(term);
-    const data = await this.fetchFromTMDB("/search/movie", {
-      additionalParams: { query: normalizedTerm },
-      cacheTime: 60 * 60 * 24, // 1 day for search
-    });
-    return getResults(data);
+  async discoverMovies(genreId: string, page = 1): Promise<SearchResults> {
+    if (!/^\d+$/.test(genreId)) throw new Error("Invalid genre ID");
+    const data = await this.list("/discover/movie", {
+      with_genres: genreId,
+      sort_by: "popularity.desc",
+      include_video: "false",
+      page: String(clampPage(page)),
+    }, 60 * 60 * 24);
+    return toSearchResults(data);
   }
 
-  async searchMulti(term: string): Promise<Movie[]> {
-    const normalizedTerm = normalizeSearchTerm(term);
-    const data = await this.fetchFromTMDB("/search/multi", {
-      additionalParams: { query: normalizedTerm },
-      cacheTime: 60 * 60 * 24,
-    });
-    return getResults(data);
+  async searchMulti(term: string, page = 1): Promise<SearchResults> {
+    const data = await this.list(
+      "/search/multi",
+      { query: normalizeSearchTerm(term), page: String(clampPage(page)) },
+      60 * 60 * 24,
+    );
+    return toSearchResults(data);
   }
 
   async getUpcomingMovies(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/movie/upcoming");
-    return getResults(data);
+    return getResults(await this.list("/movie/upcoming", {}, 60 * 60 * 24));
   }
 
   async getTrendingMovies(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/trending/movie/week");
-    return getResults(data);
+    return getResults(await this.list("/trending/movie/week", {}, 60 * 60 * 24));
   }
 
   async getTopRatedMovies(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/movie/top_rated");
-    return getResults(data);
+    return getResults(await this.list("/movie/top_rated"));
   }
 
   async getPopularMovies(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/movie/popular");
-    return getResults(data);
+    return getResults(await this.list("/movie/popular", {}, 60 * 60 * 24));
   }
 
   async getTrendingTv(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/trending/tv/week");
-    return getResults(data);
+    return getResults(await this.list("/trending/tv/week", {}, 60 * 60 * 24));
   }
 
   async getTopRatedTv(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/tv/top_rated", {
-      additionalParams: { language: "en-US", page: "1" },
-    });
-    return getResults(data);
+    return getResults(await this.list("/tv/top_rated"));
   }
 
   async getPopularTv(): Promise<Movie[]> {
-    const data = await this.fetchFromTMDB("/tv/popular", {
-      additionalParams: { language: "en-US", page: "1" },
-    });
-    return getResults(data);
+    return getResults(await this.list("/tv/popular", {}, 60 * 60 * 24));
   }
 
   async getShowById(mediaType: MediaType, externalId: string): Promise<ShowDetails> {
     validateShowId(externalId);
-    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}`);
+    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}`, {
+      params: { language: "en-US" },
+      cacheTime: 60 * 60 * 24,
+    });
     return data as ShowDetails;
   }
 
@@ -158,7 +123,8 @@ class TMDBClient {
     validateShowId(externalId);
     const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}`, {
       cacheTime: 60 * 60 * 24,
-      additionalParams: {
+      params: {
+        language: "en-US",
         append_to_response: "credits,similar,recommendations",
       },
     });
@@ -181,27 +147,10 @@ class TMDBClient {
     };
   }
 
-  async getShowCredits(mediaType: MediaType, externalId: string): Promise<ShowCredits> {
-    validateShowId(externalId);
-    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}/credits`);
-    return data as ShowCredits;
-  }
-
-  async getSimilarShows(mediaType: MediaType, externalId: string): Promise<SearchResults> {
-    validateShowId(externalId);
-    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}/similar`);
-    return toSearchResults(data);
-  }
-
-  async getRecommendations(mediaType: MediaType, externalId: string): Promise<SearchResults> {
-    validateShowId(externalId);
-    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}/recommendations`);
-    return toSearchResults(data);
-  }
-
   async getMovieGenres() {
     const data = await this.fetchFromTMDB("/genre/movie/list", {
-      cacheTime: 60 * 60 * 24,
+      params: { language: "en-US" },
+      cacheTime: 60 * 60 * 24 * 7,
     });
 
     if (!isRecord(data) || !Array.isArray(data.genres)) {
@@ -220,31 +169,29 @@ function getResults(value: unknown): Movie[] {
   if (!isRecord(value) || !Array.isArray(value.results)) {
     throw new Error("TMDB returned invalid result data");
   }
-
   return value.results as Movie[];
 }
 
 function toSearchResults(value: unknown): SearchResults {
-  if (!isRecord(value) || !Array.isArray(value.results)) {
-    throw new Error("TMDB returned invalid recommendation data");
-  }
-
+  const results = getResults(value);
+  const record = value as Record<string, unknown>;
   return {
-    page: typeof value.page === "number" ? value.page : 1,
-    results: value.results as Movie[],
-    total_pages: typeof value.total_pages === "number" ? value.total_pages : 1,
-    total_results:
-      typeof value.total_results === "number" ? value.total_results : value.results.length,
+    page: typeof record.page === "number" ? record.page : 1,
+    results,
+    total_pages: typeof record.total_pages === "number" ? Math.min(record.total_pages, TMDB_MAX_PAGE) : 1,
+    total_results: typeof record.total_results === "number" ? record.total_results : results.length,
   };
+}
+
+function clampPage(page: number) {
+  return Math.min(TMDB_MAX_PAGE, Math.max(1, Math.floor(page) || 1));
 }
 
 function normalizeSearchTerm(term: string) {
   const normalizedTerm = term.trim();
-
   if (normalizedTerm.length < 2 || normalizedTerm.length > 50) {
     throw new Error("Search term must contain between 2 and 50 characters");
   }
-
   return normalizedTerm;
 }
 
@@ -260,11 +207,10 @@ function getTmdbClient() {
   return (tmdbClient ??= new TMDBClient(TMDB_BASE_URL, getTmdbApiKey()));
 }
 
-// Export functions for backward compatibility
-export const getDiscoverMovies = (genreId?: string, keywords?: string) =>
-  getTmdbClient().getDiscoverMovies(genreId, keywords);
-export const getSearchedMovies = (term: string) => getTmdbClient().searchMovies(term);
-export const getSearchedMulti = (term: string) => getTmdbClient().searchMulti(term);
+export const getDiscoverMovies = (genreId: string, page?: number) =>
+  getTmdbClient().discoverMovies(genreId, page);
+export const getSearchedMulti = (term: string, page?: number) =>
+  getTmdbClient().searchMulti(term, page);
 export const getUpcomingMovies = () => getTmdbClient().getUpcomingMovies();
 export const getTrendingMovies = () => getTmdbClient().getTrendingMovies();
 export const getTopRatedMovies = () => getTmdbClient().getTopRatedMovies();
@@ -276,10 +222,4 @@ export const getShowById = (mediaType: MediaType, externalId: string) =>
   getTmdbClient().getShowById(mediaType, externalId);
 export const getShowPageData = (mediaType: MediaType, externalId: string) =>
   getTmdbClient().getShowPageData(mediaType, externalId);
-export const getShowCredits = (mediaType: MediaType, externalId: string) =>
-  getTmdbClient().getShowCredits(mediaType, externalId);
-export const getSimilarShows = (mediaType: MediaType, externalId: string) =>
-  getTmdbClient().getSimilarShows(mediaType, externalId);
-export const getRecommendations = (mediaType: MediaType, externalId: string) =>
-  getTmdbClient().getRecommendations(mediaType, externalId);
 export const getMovieGenres = () => getTmdbClient().getMovieGenres();

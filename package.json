@@ -16,17 +16,19 @@
     "build:next": "npm run prisma:generate && next build --webpack && npm run typecheck",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
-    "test": "npm run test:compile && node tests/routes.test.js && node tests/production-safeguards.test.js",
-    "test:compile": "tsc lib/routes.ts lib/getImagePath.ts lib/forum.ts --target es2020 --module commonjs --outDir .tmp-test --esModuleInterop --skipLibCheck --strict && node -e \"require('node:fs').writeFileSync('.tmp-test/package.json', JSON.stringify({type:'commonjs'}))\"",
+    "test": "npm run test:compile && node tests/routes.test.js && node tests/logic.test.js && node tests/production-safeguards.test.js",
+    "test:compile": "tsc lib/routes.ts lib/getImagePath.ts lib/forum.ts lib/watchlist.ts lib/image-hosts.ts lib/request-ip.ts --target es2020 --module commonjs --outDir .tmp-test --esModuleInterop --skipLibCheck --strict && node -e \"require('node:fs').writeFileSync('.tmp-test/package.json', JSON.stringify({type:'commonjs'}))\"",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "check": "npm run prisma:validate && npm run lint && npm test && npm run build:next && npm audit --audit-level=high",
     "forum:backfill": "tsx scripts/backfill-forum-content.mjs",
+    "uploads:cleanup": "tsx scripts/cleanup-uploads.mjs",
     "dev:vinext": "vinext dev --port 3001",
     "build:vinext": "npm run prisma:generate && vinext build",
     "start:vinext": "wrangler dev --config dist/server/wrangler.json",
-    "deploy:vinext": "npm run prisma:generate && vinext-cloudflare deploy --config dist/server/wrangler.json"
+    "deploy:vinext": "npm run prisma:generate && vinext-cloudflare deploy --config dist/server/wrangler.json",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@clerk/nextjs": "7.7.4",

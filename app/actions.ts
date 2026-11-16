@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getPrisma } from "./db/prisma";
 import {
   getAuthenticatedDatabaseUser,
   getUserProfileIdentifier,
+  SuspendedUserError,
 } from "@/lib/auth";
 import {
   FORUM_BODY_MAX_LENGTH,
@@ -14,9 +14,13 @@ import {
   FORUM_REPLY_MAX_LENGTH,
   FORUM_REPORT_REASONS,
   FORUM_TITLE_MAX_LENGTH,
+  getVoteTransition,
   normalizeForumText,
   type ForumActionResult,
 } from "@/lib/forum";
+import { getShowById } from "@/lib/getMovies";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
+import { normalizeProgress, WATCH_STATUSES, type WatchStatus } from "@/lib/watchlist";
 import { logger } from "@/lib/logger";
 import { isAdmin } from "@/lib/env";
 import { consumeRateLimit, RateLimitError, rateLimits } from "@/lib/rate-limit";
@@ -26,45 +30,37 @@ const listActionSchema = z.object({
   showId: z.string().regex(/^\d+$/).max(12),
 });
 
-const addToListSchema = listActionSchema.extend({
-  showRating: z.coerce.number().int().min(1).max(10),
+const optionalInt = (max: number) =>
+  z.preprocess(
+    (value) => (value === "" || value === null || value === undefined ? null : value),
+    z.coerce.number().int().min(0).max(max).nullable(),
+  );
+
+const saveEntrySchema = listActionSchema.extend({
+  status: z.enum(WATCH_STATUSES),
+  showRating: optionalInt(10).refine((value) => value === null || value >= 1, "Rating must be between 1 and 10."),
+  episodesWatched: optionalInt(100_000),
 });
+
+export type WatchlistActionResult =
+  | { ok: true; status?: string; episodesWatched?: number | null; isPrivate?: boolean }
+  | { ok: false; message: string };
 
 const postIdSchema = z.string().uuid();
 const commentIdSchema = z.string().min(1).max(32);
-
-const imageHosts = new Set([
-  "utfs.io",
-  "image.tmdb.org",
-  "i.ibb.co",
-  "links.papareact.com",
-]);
 
 function getFormString(formData: FormData, name: string) {
   const value = formData.get(name);
   return typeof value === "string" ? value : "";
 }
 
-function isRedirectError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    typeof error.digest === "string" &&
-    error.digest.startsWith("NEXT_REDIRECT")
-  );
-}
-
 function validateImageUrl(value: string) {
   if (!value || value === "undefined") return undefined;
 
   const url = z.string().url().max(2048).parse(value);
+  if (isAllowedImageUrl(url)) return url;
 
-  if (url.startsWith("https://") && imageHosts.has(new URL(url).hostname)) {
-    return url;
-  }
-
-  throw new Error("Image host is not allowed");
+  throw new z.ZodError([{ code: "custom", path: ["imageUrl"], message: "That image host is not allowed." }]);
 }
 
 function forumFailure(error: unknown, fallback: string): ForumActionResult {
@@ -78,6 +74,9 @@ function forumFailure(error: unknown, fallback: string): ForumActionResult {
   }
   if (error instanceof RateLimitError) {
     return { ok: false, message: `You're doing that too quickly. Try again in ${error.retryAfter} seconds.` };
+  }
+  if (error instanceof SuspendedUserError) {
+    return { ok: false, message: error.message };
   }
   logger.error("forum_action_failed", error, { fallback });
   return { ok: false, message: fallback };
@@ -100,46 +99,124 @@ function getLinkedTitle(formData: FormData) {
   return forumTitleSchema.parse({ mediaType, id, title, posterPath });
 }
 
-export async function handleAddToListAction(formData: FormData): Promise<void> {
-  const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
+function watchlistFailure(error: unknown, event: string, userId?: string): WatchlistActionResult {
+  if (error instanceof z.ZodError) return { ok: false, message: error.issues[0]?.message || "Invalid input." };
+  if (error instanceof RateLimitError) {
+    return { ok: false, message: `You're doing that too quickly. Try again in ${error.retryAfter} seconds.` };
+  }
+  if (error instanceof Error && error.message === "User not authenticated") {
+    return { ok: false, message: "Please sign in to manage your list." };
+  }
+  logger.error(event, error, { userId });
+  return { ok: false, message: "Something went wrong. Please try again." };
+}
 
+// Title pages render per-viewer (they read the session) so only list pages need revalidating.
+function revalidateWatchlist(clerkUser: { id: string; username?: string | null }) {
+  revalidatePath(`/my-list/${getUserProfileIdentifier(clerkUser)}`);
+  revalidatePath(`/my-list/${encodeURIComponent(clerkUser.id)}`);
+}
+
+/** Adds or updates a title on the signed-in user's list (status, optional rating, progress). */
+export async function saveWatchlistEntry(formData: FormData): Promise<WatchlistActionResult> {
+  let userId: string | undefined;
   try {
+    // Suspension only restricts community features, not a user's own list.
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    userId = databaseUser.id;
     await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
-    const payload = addToListSchema.parse({
+    const payload = saveEntrySchema.parse({
       mediaType: getFormString(formData, "mediaType"),
       showId: getFormString(formData, "showId"),
+      status: getFormString(formData, "status") || "PLAN_TO_WATCH",
       showRating: getFormString(formData, "showRating"),
+      episodesWatched: getFormString(formData, "episodesWatched"),
     });
+
+    // Snapshot title data from TMDB on the server (never trust client copies).
+    const details = await getShowById(payload.mediaType, payload.showId);
+    const releaseDate = details.release_date || details.first_air_date;
+    const totalEpisodes = payload.mediaType === "tv" ? details.number_of_episodes ?? null : null;
+    const progress = normalizeProgress({
+      status: payload.status,
+      episodesWatched: payload.mediaType === "tv" ? payload.episodesWatched : null,
+      totalEpisodes,
+    });
+
+    const key = { userId: databaseUser.id, mediaType: payload.mediaType, showId: payload.showId };
+    const existing = await getPrisma().userlist.findUnique({
+      where: { userId_mediaType_showId: key },
+      select: { completedAt: true },
+    });
+    const completedAt = progress.status === "COMPLETED" ? existing?.completedAt ?? new Date() : null;
+    const data = {
+      title: details.title || details.name || null,
+      posterPath: details.poster_path || null,
+      releaseYear: releaseDate ? Number.parseInt(releaseDate.slice(0, 4), 10) || null : null,
+      totalEpisodes,
+      status: progress.status,
+      showRating: payload.showRating,
+      episodesWatched: progress.episodesWatched,
+      completedAt,
+    };
 
     await getPrisma().userlist.upsert({
-      where: {
-        userId_mediaType_showId: {
-          userId: databaseUser.id,
-          mediaType: payload.mediaType,
-          showId: payload.showId,
-        },
-      },
-      create: {
-        userId: databaseUser.id,
-        mediaType: payload.mediaType,
-        showId: payload.showId,
-        showRating: payload.showRating,
-      },
-      update: { showRating: payload.showRating },
+      where: { userId_mediaType_showId: key },
+      create: { ...key, ...data },
+      update: data,
     });
 
-    revalidatePath(`/my-list/${getUserProfileIdentifier(clerkUser)}`);
+    revalidateWatchlist(clerkUser);
+    return { ok: true, status: progress.status, episodesWatched: progress.episodesWatched };
   } catch (error) {
-    if (isRedirectError(error)) throw error;
-    logger.error("watchlist_add_failed", error, { userId: databaseUser.id });
-    throw new Error("Failed to add to list");
+    return watchlistFailure(error, "watchlist_save_failed", userId);
   }
 }
 
-export async function handleDeleteFromListAction(formData: FormData): Promise<void> {
-  const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
-
+/** Marks one more episode as watched (TV only). */
+export async function incrementEpisodeProgress(formData: FormData): Promise<WatchlistActionResult> {
+  let userId: string | undefined;
   try {
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    userId = databaseUser.id;
+    await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
+    const payload = listActionSchema.parse({
+      mediaType: getFormString(formData, "mediaType"),
+      showId: getFormString(formData, "showId"),
+    });
+    if (payload.mediaType !== "tv") return { ok: false, message: "Only TV shows have episodes." };
+
+    const key = { userId: databaseUser.id, mediaType: payload.mediaType, showId: payload.showId };
+    const entry = await getPrisma().userlist.findUnique({ where: { userId_mediaType_showId: key } });
+    if (!entry) return { ok: false, message: "Add this show to your list first." };
+
+    const currentStatus = entry.status as WatchStatus;
+    const progress = normalizeProgress({
+      status: currentStatus === "PLAN_TO_WATCH" ? "WATCHING" : currentStatus,
+      episodesWatched: (entry.episodesWatched ?? 0) + 1,
+      totalEpisodes: entry.totalEpisodes,
+    });
+    await getPrisma().userlist.update({
+      where: { userId_mediaType_showId: key },
+      data: {
+        status: progress.status,
+        episodesWatched: progress.episodesWatched,
+        completedAt: progress.status === "COMPLETED" ? entry.completedAt ?? new Date() : null,
+      },
+    });
+
+    revalidateWatchlist(clerkUser);
+    return { ok: true, status: progress.status, episodesWatched: progress.episodesWatched };
+  } catch (error) {
+    return watchlistFailure(error, "watchlist_progress_failed", userId);
+  }
+}
+
+export async function removeFromWatchlist(formData: FormData): Promise<WatchlistActionResult> {
+  let userId: string | undefined;
+  try {
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    userId = databaseUser.id;
     await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
     const payload = listActionSchema.parse({
       mediaType: getFormString(formData, "mediaType"),
@@ -147,20 +224,29 @@ export async function handleDeleteFromListAction(formData: FormData): Promise<vo
     });
 
     await getPrisma().userlist.deleteMany({
-      where: {
-        userId: databaseUser.id,
-        mediaType: payload.mediaType,
-        showId: payload.showId,
-      },
+      where: { userId: databaseUser.id, mediaType: payload.mediaType, showId: payload.showId },
     });
 
-    const profile = getUserProfileIdentifier(clerkUser);
-    revalidatePath(`/my-list/${profile}`);
-    redirect(`/my-list/${profile}`);
+    revalidateWatchlist(clerkUser);
+    return { ok: true };
   } catch (error) {
-    if (isRedirectError(error)) throw error;
-    logger.error("watchlist_delete_failed", error, { userId: databaseUser.id });
-    throw new Error("Failed to delete from list");
+    return watchlistFailure(error, "watchlist_delete_failed", userId);
+  }
+}
+
+export async function setListPrivacy(formData: FormData): Promise<WatchlistActionResult> {
+  let userId: string | undefined;
+  try {
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    userId = databaseUser.id;
+    await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
+    const isPrivate = z.enum(["true", "false"]).parse(getFormString(formData, "isPrivate")) === "true";
+    await getPrisma().user.update({ where: { id: databaseUser.id }, data: { listIsPrivate: isPrivate } });
+    revalidatePath(`/my-list/${getUserProfileIdentifier(clerkUser)}`);
+    revalidatePath(`/my-list/${encodeURIComponent(clerkUser.id)}`);
+    return { ok: true, isPrivate };
+  } catch (error) {
+    return watchlistFailure(error, "watchlist_privacy_failed", userId);
   }
 }
 
@@ -311,10 +397,10 @@ async function voteOnContent(formData: FormData, kind: "post" | "comment"): Prom
         const post = await tx.post.findUnique({ where: { id: postId }, select: { id: true, score: true, deletedAt: true } });
         if (!post || post.deletedAt) throw new Error("This discussion is no longer available.");
         const existing = await tx.postVote.findUnique({ where: { userId_postId: { userId: databaseUser.id, postId } }, select: { value: true } });
-        const nextValue = existing?.value === value ? 0 : value;
+        const { next: nextValue, delta } = getVoteTransition(existing?.value, value);
         if (nextValue === 0) await tx.postVote.deleteMany({ where: { userId: databaseUser.id, postId } });
         else await tx.postVote.upsert({ where: { userId_postId: { userId: databaseUser.id, postId } }, create: { userId: databaseUser.id, postId, value: nextValue }, update: { value: nextValue } });
-        const updated = await tx.post.update({ where: { id: postId }, data: { score: { increment: nextValue - (existing?.value || 0) } }, select: { score: true } });
+        const updated = await tx.post.update({ where: { id: postId }, data: { score: { increment: delta } }, select: { score: true } });
         return updated.score;
       });
       revalidatePath("/forums");
@@ -327,10 +413,10 @@ async function voteOnContent(formData: FormData, kind: "post" | "comment"): Prom
       const comment = await tx.comment.findUnique({ where: { id: commentId }, select: { score: true, postId: true, deletedAt: true } });
       if (!comment || comment.deletedAt || !comment.postId) throw new Error("This reply is no longer available.");
       const existing = await tx.commentVote.findUnique({ where: { userId_commentId: { userId: databaseUser.id, commentId } }, select: { value: true } });
-      const nextValue = existing?.value === value ? 0 : value;
+      const { next: nextValue, delta } = getVoteTransition(existing?.value, value);
       if (nextValue === 0) await tx.commentVote.deleteMany({ where: { userId: databaseUser.id, commentId } });
       else await tx.commentVote.upsert({ where: { userId_commentId: { userId: databaseUser.id, commentId } }, create: { userId: databaseUser.id, commentId, value: nextValue }, update: { value: nextValue } });
-      const updated = await tx.comment.update({ where: { id: commentId }, data: { score: { increment: nextValue - (existing?.value || 0) } }, select: { score: true } });
+      const updated = await tx.comment.update({ where: { id: commentId }, data: { score: { increment: delta } }, select: { score: true } });
       return { score: updated.score, postId: comment.postId };
     });
     revalidatePath(`/forums/${score.postId}`);
@@ -386,17 +472,77 @@ export async function reportForumContent(formData: FormData): Promise<ForumActio
   }
 }
 
+const moderationSchema = z.object({
+  reportId: z.string().cuid(),
+  action: z.enum(["RESOLVE", "DISMISS", "REMOVE_CONTENT", "SUSPEND_AUTHOR", "UNSUSPEND_AUTHOR"]),
+});
+
+class ModerationError extends Error {}
+
+/**
+ * Admin moderation. Besides closing a report, an admin can remove the reported
+ * post/reply (soft delete) or suspend/unsuspend its author. Acting on content
+ * resolves every open report about that same content.
+ */
 export async function resolveModerationReport(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
     if (!isAdmin(databaseUser.id)) return { ok: false, message: "Administrator access is required." };
-    const reportId = z.string().cuid().parse(getFormString(formData, "reportId"));
-    const status = z.enum(["RESOLVED", "DISMISSED"]).parse(getFormString(formData, "status"));
-    await getPrisma().moderationReport.update({ where: { id: reportId }, data: { status, resolvedAt: new Date() } });
+    await consumeRateLimit(rateLimits.moderation, databaseUser.id);
+    const { reportId, action } = moderationSchema.parse({
+      reportId: getFormString(formData, "reportId"),
+      action: getFormString(formData, "action"),
+    });
+
+    const prisma = getPrisma();
+    const report = await prisma.moderationReport.findUnique({
+      where: { id: reportId },
+      select: {
+        postId: true,
+        commentId: true,
+        post: { select: { userId: true } },
+        comment: { select: { userId: true, postId: true } },
+      },
+    });
+    if (!report) return { ok: false, message: "That report no longer exists." };
+
+    const now = new Date();
+    const authorId = report.post?.userId ?? report.comment?.userId ?? null;
+    const contentWhere = report.postId ? { postId: report.postId } : { commentId: report.commentId };
+
+    await prisma.$transaction(async (tx) => {
+      if (action === "DISMISS" || action === "RESOLVE") {
+        await tx.moderationReport.update({
+          where: { id: reportId },
+          data: { status: action === "DISMISS" ? "DISMISSED" : "RESOLVED", resolvedAt: now },
+        });
+        return;
+      }
+      if (action === "REMOVE_CONTENT") {
+        if (report.postId) await tx.post.update({ where: { id: report.postId }, data: { deletedAt: now } });
+        if (report.commentId) await tx.comment.update({ where: { id: report.commentId }, data: { deletedAt: now } });
+      } else {
+        if (!authorId) throw new ModerationError("This content has no author account to update.");
+        if (isAdmin(authorId)) throw new ModerationError("Administrators cannot be suspended here.");
+        await tx.user.update({
+          where: { id: authorId },
+          data: { suspendedAt: action === "SUSPEND_AUTHOR" ? now : null },
+        });
+      }
+      await tx.moderationReport.updateMany({
+        where: { ...contentWhere, status: "OPEN" },
+        data: { status: "RESOLVED", resolvedAt: now },
+      });
+    });
+
     revalidatePath("/admin/moderation");
-    logger.info("moderation_report_resolved", { reportId, status, adminId: databaseUser.id });
+    revalidatePath("/forums");
+    const threadId = report.postId ?? report.comment?.postId;
+    if (threadId) revalidatePath(`/forums/${threadId}`);
+    logger.info("moderation_action", { reportId, action, adminId: databaseUser.id, authorId });
     return { ok: true };
   } catch (error) {
+    if (error instanceof ModerationError) return { ok: false, message: error.message };
     return forumFailure(error, "We couldn't update that report.");
   }
 }

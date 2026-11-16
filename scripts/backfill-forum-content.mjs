@@ -1,6 +1,6 @@
 import { loadEnvConfig } from "@next/env";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client.js";
+import { PrismaClient } from "../generated/prisma-node/client.js";
 
 loadEnvConfig(process.cwd());
 

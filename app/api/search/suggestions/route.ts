@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSearchedMulti } from "@/lib/getMovies";
 import { SearchSuggestion } from "@/typings";
 import {
-  consumePublicRateLimit,
-  getPublicRequestIdentifier,
-  PublicRateLimitError,
-} from "@/lib/public-rate-limit";
+  consumeRateLimit,
+  getRequestIdentifier,
+  RateLimitError,
+  rateLimits,
+} from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 
 const MAX_SUGGESTIONS = 8;
@@ -27,11 +28,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    consumePublicRateLimit(
-      { name: "search", limit: 30, windowSeconds: 60 },
-      getPublicRequestIdentifier(request),
-    );
-    const results = await getSearchedMulti(query);
+    // Shared, database-backed limit: an in-memory counter is per-isolate on
+    // Cloudflare Workers and would not actually limit anything.
+    await consumeRateLimit(rateLimits.search, getRequestIdentifier(request));
+    const { results } = await getSearchedMulti(query);
     const suggestions: SearchSuggestion[] = results
       .filter(
         (result) =>
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       },
     );
   } catch (error) {
-    if (error instanceof PublicRateLimitError) {
+    if (error instanceof RateLimitError) {
       return NextResponse.json({ error: error.message }, { status: 429, headers: { "Retry-After": String(error.retryAfter) } });
     }
     logger.error("search_suggestions_failed", error);

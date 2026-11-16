@@ -1,6 +1,19 @@
-generator client {
+// Next.js runs in Node during local development and `next start`.
+// Generate this variant when building/running the Node app.
+generator client_node {
   provider = "prisma-client"
-  output = "../generated/prisma"
+  output = "../generated/prisma-node"
+  runtime = "nodejs"
+  moduleFormat = "esm"
+  importFileExtension = "js"
+  engineType = "client"
+}
+
+// Vinext/Cloudflare runs in Workerd and needs the edge-compatible WASM runtime.
+// Generate this variant immediately before the Cloudflare build/deploy.
+generator client_workerd {
+  provider = "prisma-client"
+  output = "../generated/prisma-workerd"
   runtime = "workerd"
   moduleFormat = "esm"
   importFileExtension = "js"
@@ -26,17 +39,32 @@ model User {
   commentVotes  CommentVote[]
   reportsFiled  ModerationReport[] @relation("ReportsFiled")
   suspendedAt   DateTime?
+  listIsPrivate Boolean        @default(false)
 }
 
 model Userlist {
-  id         String @id @default(cuid())
-  userId     String
-  mediaType  String
-  showId     String
-  showRating Int
-  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String    @id @default(cuid())
+  userId          String
+  mediaType       String
+  showId          String
+  // PLAN_TO_WATCH | WATCHING | COMPLETED | ON_HOLD | DROPPED (see lib/watchlist.ts)
+  status          String    @default("PLAN_TO_WATCH")
+  showRating      Int?
+  episodesWatched Int?
+  // Snapshot of TMDB data taken when the title is saved, so the list page can
+  // render, sort and filter without calling TMDB for every row.
+  title           String?
+  posterPath      String?
+  releaseYear     Int?
+  totalEpisodes   Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  completedAt     DateTime?
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, mediaType, showId])
+  @@index([userId, status])
+  @@index([userId, createdAt])
 }
 
 model Post {

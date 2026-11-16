@@ -12,7 +12,7 @@ const guidelines = [
 
 export default function CreateForumPage() {
   return (
-    <div className="mx-auto mt-24 mb-32 max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto mt-24 mb-32 max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <Link href="/forums" className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft className="h-4 w-4" />Back to discussions</Link>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
         <ForumComposer standalone />
@@ -23,6 +23,6 @@ export default function CreateForumPage() {
           </Card>
         </aside>
       </div>
-    </div>
+    </main>
   );
 }

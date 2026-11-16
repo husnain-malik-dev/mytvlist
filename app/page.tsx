@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import CarouselBanner from "@/components/CarouselBanner";
 import MoviesCarouselClient from "@/components/MoviesCarouselClient";
 import {
@@ -9,6 +10,10 @@ import {
   getTopRatedTv,
   getUpcomingMovies,
 } from "@/lib/getMovies";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage() {
   // Fetch all movie and TV data in parallel for better performance
@@ -35,7 +40,7 @@ export default async function HomePage() {
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background">
       <CarouselBanner movies={upcomingMovies} />
 
       <section className="relative z-10 mx-auto max-w-[1440px] px-4 pb-16 pt-2 sm:px-6 lg:px-10">
@@ -48,6 +53,6 @@ export default async function HomePage() {
           popularTv={popularTv}
         />
       </section>
-    </div>
+    </main>
   );
 }

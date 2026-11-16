@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { getForumFeed } from "@/lib/forum-data";
 import { getForumCursor, type ForumSort } from "@/lib/forum";
 import { consumeRateLimit, getRequestIdentifier, RateLimitError, rateLimits } from "@/lib/rate-limit";
@@ -12,11 +12,16 @@ export async function GET(request: NextRequest) {
   const cursor = request.nextUrl.searchParams.get("cursor");
   const sortValue = request.nextUrl.searchParams.get("sort");
   const sort: ForumSort = sortValue === "active" ? "active" : "new";
-  const user = await currentUser();
+  // auth() reads the session token locally; currentUser() would make a Clerk API call per page.
+  const { userId } = await auth();
 
   try {
-    await consumeRateLimit(rateLimits.forumRead, user?.id || getRequestIdentifier(request));
-    const data = await getForumFeed({ query, cursor, sort, viewerId: user?.id || null });
+    // Signed-in readers are already accountable; only rate-limit anonymous
+    // scrapers so ordinary scrolling does not cost a database write per page.
+    if (!userId) {
+      await consumeRateLimit(rateLimits.forumRead, getRequestIdentifier(request));
+    }
+    const data = await getForumFeed({ query, cursor, sort, viewerId: userId || null });
     return NextResponse.json(data, {
       headers: { "Cache-Control": "private, no-store" },
     });

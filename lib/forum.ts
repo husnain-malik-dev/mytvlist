@@ -145,3 +145,13 @@ export function toForumUserSummary(user: {
   if (!user) return null;
   return { id: user.id, userName: user.userName, imageUrl: user.imageUrl };
 }
+
+/**
+ * Vote toggling: voting the same direction again clears the vote.
+ * Returns the vote to store (0 = none) and how much the score changes.
+ */
+export function getVoteTransition(existing: number | null | undefined, requested: number) {
+  const previous = existing || 0;
+  const next = previous === requested ? 0 : requested;
+  return { next, delta: next - previous };
+}

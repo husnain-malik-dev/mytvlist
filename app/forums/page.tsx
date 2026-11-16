@@ -29,7 +29,7 @@ export default async function ForumPage({ searchParams }: ForumPageProps) {
   };
 
   return (
-    <div className="mx-auto mt-24 mb-32 max-w-4xl px-4 sm:px-6">
+    <main className="mx-auto mt-24 mb-32 max-w-4xl px-4 sm:px-6">
       <section className="mb-8 pt-6 sm:pt-10">
         <p className="mb-3 text-xs font-bold uppercase tracking-[0.22em] text-primary">Community</p>
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -54,6 +54,6 @@ export default async function ForumPage({ searchParams }: ForumPageProps) {
         </div>
         <ForumFeed initialItems={feed.items} initialCursor={feed.nextCursor} query={query} sort={sort} />
       </section>
-    </div>
+    </main>
   );
 }

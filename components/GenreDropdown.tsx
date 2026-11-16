@@ -15,8 +15,8 @@ async function GenreDropdown() {
 
   try {
     genres = await getMovieGenres();
-  } catch (error) {
-    console.error("Error loading genres:", error);
+  } catch {
+    // Already logged by the TMDB client; render the menu without genres.
   }
 
   return (
@@ -26,12 +26,12 @@ async function GenreDropdown() {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
-        <DropdownMenuLabel>Select a Genre</DropdownMenuLabel>
+        <DropdownMenuLabel>Movie genres</DropdownMenuLabel>
         <DropdownMenuSeparator />
 
         {genres.map((genre) => (
           <DropdownMenuItem className="cursor-pointer" key={genre.id}>
-            <Link href={`/genre/${genre.id}?genre=${genre.name}`} className="w-full">
+            <Link href={`/genre/${genre.id}`} className="w-full">
               {genre.name}
             </Link>
           </DropdownMenuItem>

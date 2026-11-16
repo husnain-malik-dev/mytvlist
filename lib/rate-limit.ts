@@ -1,5 +1,5 @@
-import { createHash } from "crypto";
 import { getPrisma } from "@/app/db/prisma";
+import { getClientIp } from "@/lib/request-ip";
 
 export type RateLimitPolicy = {
   name: string;
@@ -17,17 +17,25 @@ export class RateLimitError extends Error {
   }
 }
 
-function bucketId(policy: RateLimitPolicy, identifier: string, now: Date) {
-  const windowMs = policy.windowSeconds * 1000;
-  const windowStart = Math.floor(now.getTime() / windowMs) * windowMs;
-  const identityHash = createHash("sha256").update(identifier).digest("hex").slice(0, 32);
-  return `${policy.name}:${identityHash}:${windowStart}`;
+// Web Crypto works in both Node and Cloudflare Workers.
+async function hashIdentifier(identifier: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identifier));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 32);
 }
 
+/**
+ * Fixed-window limiter stored in Postgres so it is shared by every server
+ * instance / Worker isolate (an in-memory Map is not on Workers).
+ */
 export async function consumeRateLimit(policy: RateLimitPolicy, identifier: string) {
   const now = new Date();
-  const resetAt = new Date(Math.floor(now.getTime() / (policy.windowSeconds * 1000)) * policy.windowSeconds * 1000 + policy.windowSeconds * 1000);
-  const id = bucketId(policy, identifier, now);
+  const windowMs = policy.windowSeconds * 1000;
+  const windowStart = Math.floor(now.getTime() / windowMs) * windowMs;
+  const resetAt = new Date(windowStart + windowMs);
+  const id = `${policy.name}:${await hashIdentifier(identifier)}:${windowStart}`;
+
   const bucket = await getPrisma().rateLimitBucket.upsert({
     where: { id },
     create: { id, count: 1, resetAt },
@@ -48,8 +56,7 @@ export async function consumeRateLimit(policy: RateLimitPolicy, identifier: stri
 }
 
 export function getRequestIdentifier(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip") || "unknown";
+  return getClientIp(request.headers);
 }
 
 export const rateLimits = {
@@ -61,4 +68,5 @@ export const rateLimits = {
   report: { name: "forum-report", limit: 10, windowSeconds: 3600 },
   watchlist: { name: "watchlist", limit: 30, windowSeconds: 60 },
   upload: { name: "upload", limit: 10, windowSeconds: 3600 },
+  moderation: { name: "moderation", limit: 120, windowSeconds: 60 },
 } satisfies Record<string, RateLimitPolicy>;

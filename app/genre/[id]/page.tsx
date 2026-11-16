@@ -1,21 +1,53 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import PageNavigation, { parsePageParam } from "@/components/PageNavigation";
 import { TitleSearchResults } from "@/components/TitleSearchResults";
-import { getDiscoverMovies } from "@/lib/getMovies";
+import { getDiscoverMovies, getMovieGenres, TMDB_MAX_PAGE } from "@/lib/getMovies";
 
-async function GenrePage({
-  params,
-  searchParams,
-}: {
+type Props = {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{
-    genre?: string;
-  }>;
-}) {
-  const [resolvedParams, resolvedSearchParams] = await Promise.all([params, searchParams]);
-  if (!/^\d+$/.test(resolvedParams.id)) notFound();
+  searchParams?: Promise<{ page?: string | string[] }>;
+};
 
-  const genre = resolvedSearchParams?.genre?.trim() || "Genre";
-  const movies = await getDiscoverMovies(resolvedParams.id);
+/**
+ * Genre names come from TMDB, never from the URL, so the heading can't be spoofed.
+ * Returns null for an unknown genre and undefined when TMDB is unreachable (so
+ * an outage does not turn every genre page into a 404).
+ */
+async function getGenreName(id: string): Promise<string | null | undefined> {
+  try {
+    const genres = await getMovieGenres();
+    return genres.find((genre) => String(genre.id) === id)?.name ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^\d+$/.test(id)) notFound();
+  const name = await getGenreName(id);
+  // Resolved before streaming for crawlers, so unknown genres get a real 404.
+  if (name === null) notFound();
+  if (name === undefined) return { title: "Movies by genre" };
+  return {
+    title: `${name} movies`,
+    description: `Browse popular ${name.toLowerCase()} movies and add them to your list on MY TV LIST.`,
+    alternates: { canonical: `/genre/${id}` },
+  };
+}
+
+async function GenrePage({ params, searchParams }: Props) {
+  const [{ id }, resolvedSearchParams] = await Promise.all([params, searchParams]);
+  if (!/^\d+$/.test(id)) notFound();
+
+  const name = await getGenreName(id);
+  if (name === null) notFound();
+  const genreName = name ?? "Genre";
+
+  const page = parsePageParam(resolvedSearchParams?.page, TMDB_MAX_PAGE);
+  const data = await getDiscoverMovies(id, page);
+  const basePath = `/genre/${id}`;
 
   return (
     <main className="min-h-screen bg-background pb-20 pt-[72px]">
@@ -27,19 +59,25 @@ async function GenrePage({
           <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-4xl">
-                {genre} <span className="text-primary">titles</span>
+                {genreName} <span className="text-primary">movies</span>
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                Browse movies and TV shows in the {genre.toLowerCase()} genre.
+                Popular movies in the {genreName.toLowerCase()} genre.
               </p>
             </div>
             <span className="w-fit rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold text-muted-foreground">
-              {movies.length} {movies.length === 1 ? "result" : "results"}
+              {data.total_results.toLocaleString()} {data.total_results === 1 ? "movie" : "movies"}
             </span>
           </div>
         </header>
 
-        <TitleSearchResults movies={movies} />
+        <TitleSearchResults movies={data.results.map((movie) => ({ ...movie, media_type: "movie" as const }))} />
+
+        <PageNavigation
+          page={page}
+          totalPages={data.total_pages}
+          hrefForPage={(target) => (target === 1 ? basePath : `${basePath}?page=${target}`)}
+        />
       </div>
     </main>
   );

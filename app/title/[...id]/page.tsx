@@ -1,18 +1,91 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import dayjs from "dayjs";
 import { ArrowLeft, CalendarDays, Clock3, Film, Star, Tv } from "lucide-react";
-import { currentUser } from "@clerk/nextjs/server";
-import { getPrisma } from "../../db/prisma";
-import ShowDetailSlider from "../../../components/ShowDetailSlider";
+import { auth } from "@clerk/nextjs/server";
+import { getPrisma } from "@/app/db/prisma";
+import ShowDetailSlider from "@/components/ShowDetailSlider";
 import TitleListForm from "@/components/TitleListForm";
 import { getShowPageData } from "@/lib/getMovies";
 import getImagePath from "@/lib/getImagePath";
-import { MediaType } from "@/lib/routes";
-import { ShowCredits, ShowDetails } from "../../../typings";
+import { logger } from "@/lib/logger";
+import { getTitlePath, MediaType, slugifyTitle } from "@/lib/routes";
+import { isWatchStatus } from "@/lib/watchlist";
+import { ShowCredits, ShowDetails } from "@/typings";
 
 type PageProps = { params: Promise<{ id: string[] }> };
+
+function parseParams(id: string[]) {
+  const [mediaType, slug, showId] = id;
+  if (
+    id.length !== 3 ||
+    (mediaType !== "movie" && mediaType !== "tv") ||
+    !showId ||
+    !/^\d+$/.test(showId)
+  ) {
+    return null;
+  }
+  return { mediaType: mediaType as MediaType, slug: slug ?? "", showId };
+}
+
+/** One canonical URL per title, e.g. /title/movie/spider-man-homecoming/315635 */
+function redirectToCanonicalSlug(mediaType: MediaType, slug: string, showId: string, title: string) {
+  let requestedSlug = slug;
+  try {
+    requestedSlug = decodeURIComponent(slug);
+  } catch {
+    // malformed escape: keep the raw value, which will not match
+  }
+  if (requestedSlug !== slugifyTitle(title)) {
+    permanentRedirect(getTitlePath(mediaType, title, showId));
+  }
+}
+
+// Shared by generateMetadata and the page so TMDB is only asked once per request.
+const loadShow = cache(async (mediaType: MediaType, showId: string) => {
+  try {
+    return await getShowPageData(mediaType, showId);
+  } catch {
+    return null;
+  }
+});
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const parsed = parseParams((await params).id);
+  if (!parsed) notFound();
+  const pageData = await loadShow(parsed.mediaType, parsed.showId);
+  if (!pageData) notFound();
+
+  const { details } = pageData;
+  const title = details.title || details.name || "Untitled";
+  // Metadata resolves before streaming starts for crawlers, so redirecting
+  // here gives search engines a real 308 (browsers get the same redirect).
+  redirectToCanonicalSlug(parsed.mediaType, parsed.slug, parsed.showId, title);
+  const year = (details.release_date || details.first_air_date)?.slice(0, 4);
+  const heading = year ? `${title} (${year})` : title;
+  const description =
+    details.overview?.slice(0, 200) ||
+    `Track ${title} on MY TV LIST: rate it, log your progress, and discuss it with the community.`;
+  const canonical = getTitlePath(parsed.mediaType, title, parsed.showId);
+  const images = details.poster_path ? [getImagePath(details.poster_path, false, "w500")] : undefined;
+
+  return {
+    title: heading,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      type: parsed.mediaType === "movie" ? "video.movie" : "video.tv_show",
+      title: heading,
+      description,
+      url: canonical,
+      images,
+    },
+    twitter: { card: images ? "summary_large_image" : "summary", title: heading, description, images },
+  };
+}
 
 function formatRuntime(totalMinutes?: number) {
   if (!totalMinutes) return null;
@@ -29,44 +102,31 @@ function getPeople(credits: ShowCredits, jobs: string[]) {
 }
 
 export default async function TitlePage({ params }: PageProps) {
-  const { id } = await params;
-  const [mediaTypeParam, encodedTitle, showId] = id;
-  if (
-    id.length !== 3 ||
-    (mediaTypeParam !== "movie" && mediaTypeParam !== "tv") ||
-    !showId ||
-    !/^\d+$/.test(showId)
-  ) {
-    notFound();
-  }
+  const parsed = parseParams((await params).id);
+  if (!parsed) notFound();
+  const { mediaType, slug, showId } = parsed;
 
-  const mediaType = mediaTypeParam as MediaType;
-  let pageData: Awaited<ReturnType<typeof getShowPageData>>;
-  let user: Awaited<ReturnType<typeof currentUser>>;
-
-  try {
-    [pageData, user] = await Promise.all([
-      getShowPageData(mediaType, showId),
-      currentUser(),
-    ]);
-  } catch {
-    notFound();
-  }
+  // A TMDB failure means "not found"; an auth/DB failure must not masquerade as a 404.
+  const [pageData, { userId }] = await Promise.all([loadShow(mediaType, showId), auth()]);
+  if (!pageData) notFound();
 
   const data: ShowDetails = pageData.details;
-  const title = data.title || data.name || decodeURIComponent(encodedTitle || "Untitled");
+  const title = data.title || data.name || "Untitled";
+
+  redirectToCanonicalSlug(mediaType, slug, showId, title);
+
   const releaseDate = data.release_date || data.first_air_date;
-  const userRating = user
-    ? await getPrisma().userlist.findUnique({
-        where: {
-          userId_mediaType_showId: {
-            userId: user.id,
-            mediaType,
-            showId,
-          },
-        },
-      })
-    : null;
+  let listEntry: Awaited<ReturnType<ReturnType<typeof getPrisma>["userlist"]["findUnique"]>> = null;
+  if (userId) {
+    try {
+      listEntry = await getPrisma().userlist.findUnique({
+        where: { userId_mediaType_showId: { userId, mediaType, showId } },
+      });
+    } catch (error) {
+      // Still render the title page; only the list controls lose their state.
+      logger.error("title_page_list_entry_failed", error, { mediaType, showId });
+    }
+  }
   const directors = getPeople(pageData.credits, ["Director"]);
   const writers = getPeople(pageData.credits, ["Screenplay", "Story", "Writer"]);
   const creators = data.created_by?.map((person) => person.name) ?? [];
@@ -154,7 +214,17 @@ export default async function TitlePage({ params }: PageProps) {
               <TitleListForm
                 mediaType={mediaType}
                 showId={showId}
-                currentRating={userRating?.showRating}
+                isSignedIn={Boolean(userId)}
+                totalEpisodes={data.number_of_episodes ?? null}
+                entry={
+                  listEntry
+                    ? {
+                        status: isWatchStatus(listEntry.status) ? listEntry.status : "PLAN_TO_WATCH",
+                        showRating: listEntry.showRating,
+                        episodesWatched: listEntry.episodesWatched,
+                      }
+                    : null
+                }
               />
             </div>
           </div>

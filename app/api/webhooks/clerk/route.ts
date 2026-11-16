@@ -72,18 +72,30 @@ async function upsertUser(data: ClerkUserWebhookData) {
     .toLowerCase() || null;
   const userName = data.username?.trim() || null;
 
-  await getPrisma().user.upsert({
-    where: { id: data.id },
-    create: {
-      id: data.id,
-      email,
-      userName,
-      imageUrl: data.image_url || null,
-    },
-    update: {
-      email,
-      userName,
-      imageUrl: data.image_url || null,
-    },
+  await getPrisma().$transaction(async (tx) => {
+    // Clerk is the source of truth: release a username/email still recorded
+    // against another account whose own rename has not been synced yet, so
+    // the unique constraints cannot block this user.
+    if (userName) {
+      await tx.user.updateMany({ where: { userName, NOT: { id: data.id } }, data: { userName: null } });
+    }
+    if (email) {
+      await tx.user.updateMany({ where: { email, NOT: { id: data.id } }, data: { email: null } });
+    }
+
+    await tx.user.upsert({
+      where: { id: data.id },
+      create: {
+        id: data.id,
+        email,
+        userName,
+        imageUrl: data.image_url || null,
+      },
+      update: {
+        email,
+        userName,
+        imageUrl: data.image_url || null,
+      },
+    });
   });
 }

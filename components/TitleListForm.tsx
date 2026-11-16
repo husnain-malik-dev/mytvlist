@@ -1,8 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { handleAddToListAction } from "@/app/actions";
-import AddToListBtn from "@/components/AddToListBtn";
+import { useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { BookmarkCheck, BookmarkPlus, Loader2, Plus, Trash2 } from "lucide-react";
+import {
+  incrementEpisodeProgress,
+  removeFromWatchlist,
+  saveWatchlistEntry,
+} from "@/app/actions";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -11,6 +17,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/use-toast";
+import {
+  WATCH_STATUS_LABELS,
+  WATCH_STATUSES,
+  type WatchStatus,
+} from "@/lib/watchlist";
+
+const NO_RATING = "none";
 
 const ratingLabels = [
   { value: "10", label: "(10) Masterpiece" },
@@ -25,71 +38,205 @@ const ratingLabels = [
   { value: "1", label: "(1) Appalling" },
 ];
 
+export type TitleListEntry = {
+  status: WatchStatus;
+  showRating: number | null;
+  episodesWatched: number | null;
+};
+
 type TitleListFormProps = {
   mediaType: "movie" | "tv";
   showId: string;
-  currentRating?: number;
+  isSignedIn: boolean;
+  totalEpisodes?: number | null;
+  entry: TitleListEntry | null;
 };
 
 export default function TitleListForm({
   mediaType,
   showId,
-  currentRating,
+  isSignedIn,
+  totalEpisodes,
+  entry,
 }: TitleListFormProps) {
-  const [rating, setRating] = useState(
-    currentRating && currentRating >= 1 && currentRating <= 10
-      ? currentRating.toString()
-      : "",
-  );
+  const router = useRouter();
+  const pathname = usePathname();
+  const [isPending, startTransition] = useTransition();
+  const [pendingAction, setPendingAction] = useState<"save" | "remove" | "episode" | null>(null);
+  const [saved, setSaved] = useState(entry !== null);
+  const [status, setStatus] = useState<WatchStatus>(entry?.status ?? "PLAN_TO_WATCH");
+  const [rating, setRating] = useState(entry?.showRating ? String(entry.showRating) : NO_RATING);
+  const [episodes, setEpisodes] = useState(entry?.episodesWatched?.toString() ?? "");
+  const isTv = mediaType === "tv";
 
-  async function saveTitle(formData: FormData) {
-    const selectedRating = formData.get("showRating");
+  function baseFormData() {
+    const formData = new FormData();
+    formData.set("mediaType", mediaType);
+    formData.set("showId", showId);
+    return formData;
+  }
 
-    if (typeof selectedRating !== "string" || !/^(?:[1-9]|10)$/.test(selectedRating)) {
-      toast({
-        title: "Rating required",
-        description: "Select a rating before adding this title to your list.",
-        variant: "destructive",
-      });
-      return;
-    }
+  function requireSignIn() {
+    if (isSignedIn) return false;
+    router.push(`/sign-in?redirect_url=${encodeURIComponent(pathname)}`);
+    return true;
+  }
 
-    try {
-      await handleAddToListAction(formData);
-      toast({
-        title: "Saved to your list",
-        description: "Your title and rating were saved successfully.",
-      });
-    } catch {
-      toast({
-        title: "Could not save title",
-        description: "Please try again in a moment.",
-        variant: "destructive",
-      });
-    }
+  function save() {
+    if (requireSignIn()) return;
+    const formData = baseFormData();
+    formData.set("status", status);
+    formData.set("showRating", rating === NO_RATING ? "" : rating);
+    if (isTv) formData.set("episodesWatched", episodes);
+
+    setPendingAction("save");
+    startTransition(async () => {
+      const result = await saveWatchlistEntry(formData);
+      setPendingAction(null);
+      if (!result.ok) {
+        toast({ title: "Could not save title", description: result.message, variant: "destructive" });
+        return;
+      }
+      if (result.status) setStatus(result.status as WatchStatus);
+      if (isTv) setEpisodes(result.episodesWatched?.toString() ?? "");
+      toast({ title: saved ? "List updated" : "Saved to your list" });
+      setSaved(true);
+      router.refresh();
+    });
+  }
+
+  function addEpisode() {
+    if (requireSignIn()) return;
+    setPendingAction("episode");
+    startTransition(async () => {
+      const result = await incrementEpisodeProgress(baseFormData());
+      setPendingAction(null);
+      if (!result.ok) {
+        toast({ title: "Could not update progress", description: result.message, variant: "destructive" });
+        return;
+      }
+      if (result.status) setStatus(result.status as WatchStatus);
+      setEpisodes(result.episodesWatched?.toString() ?? "");
+      router.refresh();
+    });
+  }
+
+  function remove() {
+    setPendingAction("remove");
+    startTransition(async () => {
+      const result = await removeFromWatchlist(baseFormData());
+      setPendingAction(null);
+      if (!result.ok) {
+        toast({ title: "Could not remove title", description: result.message, variant: "destructive" });
+        return;
+      }
+      setSaved(false);
+      setStatus("PLAN_TO_WATCH");
+      setRating(NO_RATING);
+      setEpisodes("");
+      toast({ title: "Removed from your list" });
+      router.refresh();
+    });
   }
 
   return (
     <form
-      action={saveTitle}
-      className="grid w-full max-w-md grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-center gap-2 sm:flex sm:w-auto sm:max-w-none"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+      className="flex w-full max-w-xl flex-col gap-3"
     >
-      <input type="hidden" name="mediaType" value={mediaType} />
-      <input type="hidden" name="showId" value={showId} />
-      <input type="hidden" name="showRating" value={rating} />
-      <AddToListBtn />
-      <Select value={rating} onValueChange={setRating}>
-        <SelectTrigger className="h-10 w-full rounded-full border-border/70 bg-card/80 text-xs sm:w-[170px]">
-          <SelectValue placeholder="Rate title" />
-        </SelectTrigger>
-        <SelectContent>
-          {ratingLabels.map((rating) => (
-            <SelectItem key={rating.value} value={rating.value}>
-              {rating.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <Select value={status} onValueChange={(value) => setStatus(value as WatchStatus)}>
+          <SelectTrigger aria-label="Watch status" className="h-10 w-full rounded-full border-border/70 bg-card/80 text-xs sm:w-[160px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {WATCH_STATUSES.map((value) => (
+              <SelectItem key={value} value={value}>
+                {WATCH_STATUS_LABELS[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={rating} onValueChange={setRating}>
+          <SelectTrigger aria-label="Your rating" className="h-10 w-full rounded-full border-border/70 bg-card/80 text-xs sm:w-[170px]">
+            <SelectValue placeholder="Rate title" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_RATING}>No rating</SelectItem>
+            {ratingLabels.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {isTv && (
+          <label className="col-span-2 flex h-10 items-center gap-2 rounded-full border border-border/70 bg-card/80 px-4 text-xs text-muted-foreground sm:col-span-1">
+            <span>Episodes</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={totalEpisodes ?? undefined}
+              value={episodes}
+              onChange={(event) => setEpisodes(event.target.value)}
+              placeholder="0"
+              className="w-14 bg-transparent text-center font-semibold text-foreground outline-none"
+              aria-label="Episodes watched"
+            />
+            {totalEpisodes ? <span>/ {totalEpisodes}</span> : null}
+          </label>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="submit"
+          variant="outline"
+          disabled={isPending}
+          className="h-10 gap-1.5 rounded-xl px-4 sm:min-w-[136px]"
+        >
+          {pendingAction === "save" ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : saved ? (
+            <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+          )}
+          {pendingAction === "save" ? "Saving…" : saved ? "Update list" : "Add to list"}
+        </Button>
+
+        {saved && isTv && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isPending || (!!totalEpisodes && Number(episodes) >= totalEpisodes)}
+            onClick={addEpisode}
+            className="h-10 gap-1 rounded-xl px-3 text-xs"
+          >
+            {pendingAction === "episode" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Watched next episode
+          </Button>
+        )}
+
+        {saved && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isPending}
+            onClick={remove}
+            className="h-10 gap-1 rounded-xl px-3 text-xs text-muted-foreground hover:text-destructive"
+          >
+            {pendingAction === "remove" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            Remove
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

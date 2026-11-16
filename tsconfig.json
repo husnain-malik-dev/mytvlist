@@ -23,6 +23,9 @@
       }
     ],
     "paths": {
+      "@/generated/prisma/*": [
+        "./generated/prisma-node/*"
+      ],
       "@/*": [
         "./*"
       ]

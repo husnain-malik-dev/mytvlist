@@ -36,7 +36,7 @@ const Footer = () => {
           Welcome to MY TV LIST, your destination for discovering stories,
           tracking what you watch, and finding your next favorite movie or show.
         </p>
-        <a href={`mailto:${supportEmail}`} className="mt-4 inline-block text-sm font-semibold text-primary hover:underline">Contact support</a>
+        {supportEmail && <a href={`mailto:${supportEmail}`} className="mt-4 inline-block text-sm font-semibold text-primary hover:underline">Contact support</a>}
       </div>
     </footer>
   );

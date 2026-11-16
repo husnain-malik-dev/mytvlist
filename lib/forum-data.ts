@@ -35,7 +35,7 @@ const postSelect = {
   user: {
     select: { id: true, userName: true, imageUrl: true },
   },
-  _count: { select: { comments: true } },
+  _count: { select: { comments: { where: { deletedAt: null } } } },
 } as const;
 
 export async function getForumFeed({
@@ -158,7 +158,9 @@ export async function getForumReplies(postId: string, viewerId?: string | null):
 
   return comments.map((comment) => ({
     id: comment.id,
-    text: comment.text,
+    // Deleted replies keep their place in the thread but their text (and
+    // author) must never reach the browser, not even in the RSC payload.
+    text: comment.deletedAt ? "" : comment.text,
     score: comment.score,
     viewerVote: voteMap.get(comment.id) || 0,
     depth: comment.depth,
@@ -166,6 +168,6 @@ export async function getForumReplies(postId: string, viewerId?: string | null):
     editedAt: comment.editedAt?.toISOString() || null,
     deletedAt: comment.deletedAt?.toISOString() || null,
     parentId: comment.parentId,
-    user: toForumUserSummary(comment.user),
+    user: comment.deletedAt ? null : toForumUserSummary(comment.user),
   }));
 }

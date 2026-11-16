@@ -7,8 +7,9 @@ const getImagePath = (
 ) => {
   const size = requestedSize || (fullSize ? "original" : "w500");
 
+  // TMDB paths already start with "/"; avoid producing "w500//abc.jpg".
   return imagePath
-    ? `https://image.tmdb.org/t/p/${size}/${imagePath}`
+    ? `https://image.tmdb.org/t/p/${size}/${imagePath.replace(/^\/+/, "")}`
     : "https://links.papareact.com/o8z";
 };
 
