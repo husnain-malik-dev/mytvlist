@@ -9,7 +9,13 @@
   // `wrangler deploy` (including Git-triggered builds) deletes plain-text
   // dashboard variables because this file does not declare them.
   "keep_vars": true,
-  "main": "vinext/server/fetch-handler",
+  // Wraps vinext's handler and adds the database keep-alive cron (see worker/index.ts).
+  "main": "./worker/index.ts",
+  // 09:00 UTC on the 1st, 4th, 7th ... of each month: never more than 3 days apart,
+  // well inside Supabase's 7-day inactivity pause.
+  "triggers": {
+    "crons": ["0 9 */3 * *"]
+  },
   "assets": {
     "directory": "dist/client",
     "not_found_handling": "none",
