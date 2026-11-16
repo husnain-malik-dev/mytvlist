@@ -5,6 +5,10 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // Variables are managed in the Cloudflare dashboard. Without this, every
+  // `wrangler deploy` (including Git-triggered builds) deletes plain-text
+  // dashboard variables because this file does not declare them.
+  "keep_vars": true,
   "main": "vinext/server/fetch-handler",
   "assets": {
     "directory": "dist/client",
