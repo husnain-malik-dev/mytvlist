@@ -1,6 +1,8 @@
-import { cache } from "react";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+
+const isCloudflareWorker =
+  typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
 
 function createPrismaClient() {
   const connectionString = process.env.DATABASE_URL;
@@ -8,34 +10,37 @@ function createPrismaClient() {
     throw new Error("DATABASE_URL is required to initialize Prisma");
   }
 
-  const adapter = new PrismaPg({ connectionString });
+  const adapter = new PrismaPg(
+    isCloudflareWorker
+      ? {
+          connectionString,
+          // Workers forbid reusing a socket opened while handling a different
+          // request ("Cannot perform I/O on behalf of a different request").
+          // Closing each pooled connection after a single checkout means no
+          // socket ever outlives the request that opened it, so the client
+          // itself can be shared safely.
+          maxUses: 1,
+          idleTimeoutMillis: 1_000,
+          max: 5,
+        }
+      : { connectionString },
+  );
   return new PrismaClient({ adapter });
 }
-
-/**
- * Cloudflare Workers forbid reusing an I/O object (such as a pg socket) that
- * was opened while handling a different request ("Cannot perform I/O on
- * behalf of a different request"). A module-level client would be shared by
- * every request in the isolate, so on Workers we create one client per
- * request instead. React's `cache` scopes the value to the current server
- * request; outside a React request scope it simply creates a fresh client.
- *
- * For production traffic on Workers, put Cloudflare Hyperdrive in front of
- * Postgres and point DATABASE_URL at it so per-request connections are pooled.
- */
-const isCloudflareWorker =
-  typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
-
-const getRequestScopedPrisma = cache(createPrismaClient);
 
 const globalForPrisma = globalThis as typeof globalThis & {
   prismaGlobal?: PrismaClient;
 };
 
+/**
+ * One PrismaClient per server process / Worker isolate.
+ *
+ * On Workers, starting a PrismaClient (it loads a WebAssembly query engine)
+ * costs more CPU than the free plan's 10 ms per-request budget, so it must be
+ * created once and reused rather than per request. For heavier production
+ * traffic, put Cloudflare Hyperdrive in front of Postgres.
+ */
 export function getPrisma(): PrismaClient {
-  if (isCloudflareWorker) return getRequestScopedPrisma();
-
-  // Node.js: one long-lived client (kept on globalThis so dev HMR reuses it).
   globalForPrisma.prismaGlobal ??= createPrismaClient();
   return globalForPrisma.prismaGlobal;
 }
