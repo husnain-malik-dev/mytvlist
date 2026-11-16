@@ -124,9 +124,13 @@ async function Page({ params, searchParams }: PageProps) {
   const [{ userId: viewerId }, profileUser] = await Promise.all([auth(), findProfileUser(identifier)]);
 
   let user = profileUser;
-  if (!user && viewerId && identifier === viewerId) {
-    // First visit before the Clerk webhook created the row: create it now.
-    user = (await getAuthenticatedDatabaseUser({ allowSuspended: true })).databaseUser;
+  if (!user && viewerId) {
+    // A brand-new account may not have a database row yet (the Clerk webhook
+    // can be late or not configured). If the signed-in viewer is opening their
+    // own list, by id or by username, create the row now instead of a 404.
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    const ownIdentifiers = [clerkUser.id, clerkUser.username].filter(Boolean).map((value) => value!.toLowerCase());
+    if (ownIdentifiers.includes(identifier.toLowerCase())) user = databaseUser;
   }
   if (!user) notFound();
 
