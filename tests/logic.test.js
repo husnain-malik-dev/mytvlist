@@ -179,3 +179,16 @@ console.log("up-next logic tests passed");
   assert.deepEqual(ranked.map((item) => item.id), [2, 3, 1], "votes temper scores; duplicates dropped");
   console.log("weighted rating tests passed");
 }
+
+// --- coming soon dates ---
+{
+  const { formatShortDate, isUpcoming } = require("../.tmp-test/episodes.js");
+  assert.equal(formatShortDate("2026-12-16", "2026-11-17"), "Dec 16");
+  assert.equal(formatShortDate("2027-03-03", "2026-11-17"), "Mar 3, 2027", "next year shows the year");
+  assert.equal(isUpcoming("2026-11-18", "2026-11-17", 120), true);
+  assert.equal(isUpcoming("2026-11-17", "2026-11-17", 120), false, "releasing today is no longer 'coming soon'");
+  assert.equal(isUpcoming("2026-10-07", "2026-11-17", 120), false, "already released");
+  assert.equal(isUpcoming("2027-06-01", "2026-11-17", 120), false, "too far out");
+  assert.equal(isUpcoming(null, "2026-11-17", 120), false);
+  console.log("coming soon tests passed");
+}

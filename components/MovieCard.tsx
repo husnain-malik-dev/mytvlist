@@ -34,7 +34,7 @@ function MovieCard({ movie }: { movie: Movie }) {
         </h3>
         <p className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
           {year && <span>{year}</span>}
-          {movie.vote_average > 0 && (
+          {movie.vote_average > 0 && movie.vote_count >= 50 && (
             <span className="inline-flex items-center gap-1 text-rating/90">
               <Star className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
               {movie.vote_average.toFixed(1)}

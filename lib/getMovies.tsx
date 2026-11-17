@@ -120,6 +120,26 @@ class TMDBClient {
     return results.map((item) => ({ ...item, media_type: "movie" as const }));
   }
 
+  /**
+   * Movies whose release date is after today. Filters on the same date the
+   * card shows (primary_release_date), unlike /movie/upcoming, which picks by
+   * a US window but reports the earliest worldwide date.
+   */
+  async getUpcomingMovies(days = 120): Promise<Movie[]> {
+    const results = getResults(
+      await this.list(
+        "/discover/movie",
+        {
+          sort_by: "popularity.desc",
+          "primary_release_date.gte": isoDaysFromNow(1),
+          "primary_release_date.lte": isoDaysFromNow(days),
+        },
+        60 * 60 * 12,
+      ),
+    );
+    return results.map((item) => ({ ...item, media_type: "movie" as const }));
+  }
+
   /** TV discovery with talk/news/reality/soap filtered out. */
   async discoverTv(params: Record<string, string>): Promise<Movie[]> {
     const results = getResults(
@@ -318,6 +338,7 @@ export const getTrendingTv = () => getTmdbClient().getTrendingTv();
 export const getTrendingAll = () => getTmdbClient().getTrendingAll();
 export const getHighestRated = (mediaType: MediaType, limit?: number) => getTmdbClient().getHighestRated(mediaType, limit);
 export const getNewMovies = (days?: number) => getTmdbClient().getNewMovies(days);
+export const getUpcomingMovies = (days?: number) => getTmdbClient().getUpcomingMovies(days);
 export const discoverTv = (params: Record<string, string>) => getTmdbClient().discoverTv(params);
 export const getTopRatedTv = () => getTmdbClient().getTopRatedTv();
 export const getPopularTv = () => getTmdbClient().getPopularTv();

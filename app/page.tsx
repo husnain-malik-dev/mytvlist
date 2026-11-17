@@ -1,13 +1,21 @@
 import type { Metadata } from "next";
 import CarouselBanner from "@/components/CarouselBanner";
 import MoviesCarouselClient from "@/components/MoviesCarouselClient";
-import { getHeroSlides, getNoteworthyTv, labelNewMovies, type HeroSlide } from "@/lib/home-feed";
+import {
+  getComingSoonMovies,
+  getComingSoonTv,
+  getHeroSlides,
+  getNoteworthyTv,
+  labelNewMovies,
+  type HeroSlide,
+} from "@/lib/home-feed";
 import {
   getHighestRated,
   getNewMovies,
   getTrendingAll,
   getTrendingMovies,
   getTrendingTv,
+  getUpcomingMovies,
 } from "@/lib/getMovies";
 import type { Movie } from "@/typings";
 
@@ -20,7 +28,7 @@ const settled = <T,>(result: PromiseSettledResult<T>, fallback: T) =>
 
 export default async function HomePage() {
   // Everything in parallel; any one feed failing just leaves its row empty.
-  const [trendingAll, trendingMovies, trendingTv, highestRatedMovies, highestRatedTv, newMovies] = (
+  const [trendingAll, trendingMovies, trendingTv, highestRatedMovies, highestRatedTv, newMovies, upcomingMovies] = (
     await Promise.allSettled([
       getTrendingAll(),
       getTrendingMovies(),
@@ -28,6 +36,7 @@ export default async function HomePage() {
       getHighestRated("movie"),
       getHighestRated("tv"),
       getNewMovies(),
+      getUpcomingMovies(),
     ])
   ).map((result) => settled<Movie[]>(result, []));
 
@@ -35,7 +44,10 @@ export default async function HomePage() {
   const slides: HeroSlide[] = await getHeroSlides(trendingAll).catch(() => []);
   // New & noteworthy never repeats what the hero already features.
   const featured = new Set(slides.map((slide) => slide.id));
-  const noteworthyTv = await getNoteworthyTv(featured).catch(() => [] as Movie[]);
+  const [noteworthyTv, comingSoonTv] = await Promise.all([
+    getNoteworthyTv(featured).catch(() => [] as Movie[]),
+    getComingSoonTv().catch(() => [] as Movie[]),
+  ]);
 
   return (
     <main className="min-h-screen bg-background">
@@ -50,6 +62,8 @@ export default async function HomePage() {
           highestRatedTv={highestRatedTv}
           newMovies={labelNewMovies(newMovies, featured)}
           noteworthyTv={noteworthyTv}
+          comingSoonMovies={getComingSoonMovies(upcomingMovies)}
+          comingSoonTv={comingSoonTv}
         />
       </div>
     </main>

@@ -1,5 +1,5 @@
 import { daysFromNow, discoverTv, getShowById } from "@/lib/getMovies";
-import { isoDay, seasonJustStarted } from "@/lib/episodes";
+import { formatShortDate, isoDay, isUpcoming, seasonJustStarted } from "@/lib/episodes";
 import { logger } from "@/lib/logger";
 import type { MediaType } from "@/lib/routes";
 import { loadTitleSnapshots, snapshotKey } from "@/lib/title-cache";
@@ -140,4 +140,69 @@ export function labelNewMovies(movies: Movie[], excludeIds: Set<number>): Movie[
     .filter((movie) => !excludeIds.has(movie.id) && movie.poster_path)
     .slice(0, 20)
     .map((movie) => ({ ...movie, badge: "New" }));
+}
+
+const COMING_SOON_MOVIE_DAYS = 120;
+const COMING_SOON_TV_DAYS = 90;
+
+/**
+ * Upcoming movies, each labelled with its release date. Dates are checked
+ * again at render time, so nothing released today lingers from the cache.
+ */
+export function getComingSoonMovies(movies: Movie[]): Movie[] {
+  const today = isoDay(new Date());
+  return movies
+    .filter((movie) => movie.poster_path && isUpcoming(movie.release_date, today, COMING_SOON_MOVIE_DAYS))
+    .slice(0, 20)
+    .map((movie) => ({ ...movie, badge: formatShortDate(movie.release_date!, today) }));
+}
+
+/**
+ * Series premiering soon: brand-new shows plus returning shows whose next
+ * episode is a season premiere (from each show's next-episode data, via the
+ * shared title cache). Most popular first, like the movie side.
+ */
+export async function getComingSoonTv(): Promise<Movie[]> {
+  const today = isoDay(new Date());
+  const [newSeries, returning] = await Promise.all([
+    discoverTv({
+      "first_air_date.gte": daysFromNow(1),
+      "first_air_date.lte": daysFromNow(COMING_SOON_TV_DAYS),
+    }).catch(() => [] as Movie[]),
+    // with_status=0: "Returning Series" (still being made).
+    discoverTv({ with_status: "0", "vote_count.gte": "200" }).catch(() => [] as Movie[]),
+  ]);
+
+  const premieres: { show: Movie; date: string; badge: string }[] = newSeries
+    .filter((show) => show.poster_path && isUpcoming(show.first_air_date, today, COMING_SOON_TV_DAYS))
+    .map((show) => ({
+      show,
+      date: show.first_air_date!,
+      badge: `Premieres ${formatShortDate(show.first_air_date!, today)}`,
+    }));
+
+  try {
+    const candidates = returning.filter((show) => show.poster_path).slice(0, 20);
+    const { snapshots } = await loadTitleSnapshots(
+      candidates.map((show) => ({ mediaType: "tv" as const, showId: String(show.id) })),
+      { fetchBudget: 8 },
+    );
+    for (const show of candidates) {
+      const snapshot = snapshots.get(snapshotKey("tv", String(show.id)));
+      const next = snapshot?.kind === "tv" ? snapshot.nextEpisode : null;
+      // Only a season premiere counts as "coming"; weekly episodes don't.
+      if (next && next.episode === 1 && next.season >= 2 && isUpcoming(next.airDate, today, COMING_SOON_TV_DAYS)) {
+        premieres.push({ show, date: next.airDate!, badge: `Season ${next.season} · ${formatShortDate(next.airDate!, today)}` });
+      }
+    }
+  } catch (error) {
+    logger.warn("coming_soon_tv_snapshots_failed", { error: String(error) });
+  }
+
+  const seen = new Set<number>();
+  return premieres
+    .sort((a, b) => b.show.popularity - a.show.popularity || a.date.localeCompare(b.date))
+    .filter(({ show }) => (seen.has(show.id) ? false : (seen.add(show.id), true)))
+    .slice(0, 20)
+    .map(({ show, badge }) => ({ ...show, badge }));
 }

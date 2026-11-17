@@ -163,3 +163,20 @@ export function seasonJustStarted(
   const age = daysBetween(premiere, today);
   return Number.isFinite(age) && age >= 0 && age <= withinDays;
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Dec 16", or "Mar 3, 2027" when the year differs from today's. */
+export function formatShortDate(iso: string, today: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  const label = `${MONTHS[month - 1]} ${day}`;
+  return iso.slice(0, 4) === today.slice(0, 4) ? label : `${label}, ${year}`;
+}
+
+/** Strictly after today and at most `withinDays` away. */
+export function isUpcoming(date: string | null | undefined, today: string, withinDays: number): boolean {
+  if (!date) return false;
+  const days = daysBetween(today, date);
+  return Number.isFinite(days) && days > 0 && days <= withinDays;
+}

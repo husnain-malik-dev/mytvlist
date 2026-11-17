@@ -11,6 +11,8 @@ type MoviesCarouselClientProps = {
   highestRatedTv: Movie[];
   newMovies: Movie[];
   noteworthyTv: Movie[];
+  comingSoonMovies: Movie[];
+  comingSoonTv: Movie[];
 };
 
 /** Home page rows, each with its own Movies / Series toggle. */
@@ -21,9 +23,11 @@ const MoviesCarouselClient = ({
   highestRatedTv,
   newMovies,
   noteworthyTv,
+  comingSoonMovies,
+  comingSoonTv,
 }: MoviesCarouselClientProps) => {
   // true = Movies, false = Series, one per row.
-  const [showMovies, setShowMovies] = useState([true, true, true]);
+  const [showMovies, setShowMovies] = useState([true, true, true, true]);
 
   const handleToggle = (index: number) => {
     setShowMovies((prev) => prev.map((value, i) => (i === index ? !value : value)));
@@ -48,6 +52,12 @@ const MoviesCarouselClient = ({
         title="New & noteworthy"
         onToggle={() => handleToggle(2)}
         isMovie={showMovies[2]}
+      />
+      <MoviesCarousel
+        movies={showMovies[3] ? comingSoonMovies : comingSoonTv}
+        title="Coming soon"
+        onToggle={() => handleToggle(3)}
+        isMovie={showMovies[3]}
       />
     </>
   );
