@@ -1,19 +1,13 @@
 import Link from "next/link";
-import { Menu } from "lucide-react";
 import { SignInButton, Show, UserButton } from "@clerk/nextjs";
 import { currentUser } from "@clerk/nextjs/server";
 import GenreDropdown from "./GenreDropdown";
 import { Logo } from "./Logo";
 import MobileSearch from "./MobileSearch";
+import MobileTabBar from "./MobileTabBar";
 import { NavLink } from "./NavLink";
 import SearchInput from "./SearchInput";
 import { Button } from "./ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 async function Header() {
   const user = await currentUser();
@@ -22,6 +16,7 @@ async function Header() {
   const upNextHref = user ? "/up-next" : `/sign-in?redirect_url=${encodeURIComponent("/up-next")}`;
 
   return (
+    <>
     <header className="fixed inset-x-0 top-0 z-50 border-b border-border/60 bg-background/70 backdrop-blur-xl backdrop-saturate-150">
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" aria-label="My TV List home" className="shrink-0 rounded-lg transition-opacity hover:opacity-80">
@@ -43,9 +38,6 @@ async function Header() {
           <div className="md:hidden">
             <MobileSearch />
           </div>
-          <div className="md:hidden">
-            <MobileMenu listHref={listHref} upNextHref={upNextHref} />
-          </div>
 
           <Show when="signed-out">
             <SignInButton>
@@ -61,31 +53,9 @@ async function Header() {
         </nav>
       </div>
     </header>
+    <MobileTabBar listHref={listHref} upNextHref={upNextHref} />
+    </>
   );
 }
 
 export default Header;
-
-function MobileMenu({ listHref, upNextHref }: { listHref: string; upNextHref: string }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Open navigation menu"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-      >
-        <Menu className="h-[18px] w-[18px]" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className="w-48">
-        <DropdownMenuItem asChild>
-          <Link href={upNextHref}>Up next</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href={listHref}>My list</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/forums">Forums</Link>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}

@@ -54,3 +54,8 @@ export function tmdbBackdropSrcSet(path: string) {
 export function tmdbUrlForSize(path: string, size: string) {
   return tmdbUrl(path, size);
 }
+
+/** Explicit srcset from TMDB sizes, e.g. [["w300", 300], ["original", 1920]]. */
+export function tmdbSrcSet(path: string, sizes: [size: string, width: number][]) {
+  return sizes.map(([size, width]) => `${tmdbUrl(path, size)} ${width}w`).join(", ");
+}

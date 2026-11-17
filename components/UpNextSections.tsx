@@ -5,6 +5,7 @@ import { CalendarClock, CheckCircle2, Clapperboard, Clock } from "lucide-react";
 import EpisodeProgressButton from "@/components/EpisodeProgressButton";
 import RelativeDay from "@/components/RelativeDay";
 import getImagePath from "@/lib/getImagePath";
+import { tmdbSrcSet, tmdbUrlForSize } from "@/lib/tmdb-image-loader";
 import { episodeBadge, formatEpisodeCode } from "@/lib/episodes";
 import { getTitlePath } from "@/lib/routes";
 import type { CaughtUpItem, NextEpisodeItem, ScheduleItem } from "@/lib/up-next";
@@ -34,72 +35,84 @@ function formatRuntime(minutes: number | null) {
 export function NextEpisodeCard({ item, kind }: { item: NextEpisodeItem; kind: "continue" | "returning" }) {
   const href = getTitlePath("tv", item.title, item.showId);
   const code = formatEpisodeCode(item.position);
-  // TMDB stills come in w300 or original only; w300 is soft on high-DPI
-  // screens, so let the image optimizer scale the original down instead.
-  const image = item.episode?.stillPath
-    ? getImagePath(item.episode.stillPath, false, "original")
+  // Explicit srcset (vinext's next/image doesn't resize): phones load w300,
+  // larger screens the original still.
+  const imagePath = item.episode?.stillPath ?? item.backdropPath;
+  const srcSet = item.episode?.stillPath
+    ? tmdbSrcSet(item.episode.stillPath, [["w300", 300], ["original", 1920]])
     : item.backdropPath
-      ? getImagePath(item.backdropPath, false, "w780")
-      : null;
+      ? tmdbSrcSet(item.backdropPath, [["w300", 300], ["w780", 780], ["w1280", 1280]])
+      : undefined;
   const runtime = formatRuntime(item.episode?.runtime ?? null);
   const seasonProgress = item.seasonEpisodeCount
     ? Math.round(((item.position.episode - 1) / item.seasonEpisodeCount) * 100)
     : null;
+  const badge =
+    kind === "returning" ? (item.isSeasonStart ? "New season" : "New episodes") : item.isNew ? "New" : null;
 
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/50 transition-colors hover:border-border sm:flex-row">
+    <article className="group flex min-w-0 items-center gap-3 rounded-2xl border border-border/70 bg-card/50 p-2.5 pr-3 transition-colors hover:border-border sm:items-stretch sm:gap-0 sm:overflow-hidden sm:p-0">
       <Link
         href={href}
-        className="relative aspect-video w-full shrink-0 overflow-hidden bg-secondary sm:aspect-auto sm:w-[200px] lg:w-[220px]"
+        className="relative aspect-video w-[120px] shrink-0 overflow-hidden rounded-xl bg-secondary sm:aspect-auto sm:w-[200px] sm:rounded-none lg:w-[220px]"
         aria-label={`${item.title} details`}
       >
-        {image ? (
-          <Image
-            src={image}
+        {imagePath && srcSet ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={tmdbUrlForSize(imagePath, "w300")}
+            srcSet={srcSet}
+            sizes="(min-width: 1024px) 220px, (min-width: 640px) 200px, 120px"
             alt=""
-            fill
-            sizes="(min-width: 640px) 220px, 100vw"
-            className="img-fade object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
           />
         ) : (
-          <span className="flex h-full min-h-[112px] items-center justify-center text-muted-foreground/50">
-            <Clapperboard className="h-6 w-6" aria-hidden="true" />
+          <span className="flex h-full items-center justify-center text-muted-foreground/50 sm:min-h-[112px]">
+            <Clapperboard className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
           </span>
         )}
-        <span className="absolute left-2.5 top-2.5 flex gap-1.5">
-          {kind === "returning" && item.isSeasonStart && (
-            <span className="rounded-full bg-signal px-2 py-0.5 text-[11px] font-medium text-black">New season</span>
-          )}
-          {kind === "returning" && !item.isSeasonStart && (
-            <span className="rounded-full bg-signal px-2 py-0.5 text-[11px] font-medium text-black">New episodes</span>
-          )}
-          {kind === "continue" && item.isNew && (
-            <span className="rounded-full bg-signal px-2 py-0.5 text-[11px] font-medium text-black">New</span>
-          )}
-        </span>
+        {badge && (
+          <span className="absolute left-1.5 top-1.5 rounded-full bg-signal px-1.5 py-px text-[10px] font-medium text-black sm:left-2.5 sm:top-2.5 sm:px-2 sm:py-0.5 sm:text-[11px]">
+            {badge}
+          </span>
+        )}
       </Link>
 
-      <div className="flex min-w-0 flex-1 flex-col p-4">
-        <Link href={href} className="truncate text-[15px] font-medium text-foreground hover:underline hover:underline-offset-4">
+      <div className="flex min-w-0 flex-1 flex-col sm:p-4">
+        <Link href={href} className="truncate text-[14px] font-medium text-foreground hover:underline hover:underline-offset-4 sm:text-[15px]">
           {item.title}
         </Link>
-        <p className="mt-1 truncate text-[13px] text-foreground/80">
+        <p className="mt-0.5 truncate text-[13px] text-foreground/80 sm:mt-1">
           <span className="font-mono text-muted-foreground">{code}</span>
           {item.episode?.name && <span> · {item.episode.name}</span>}
         </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground sm:mt-1">
           {runtime && (
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3 w-3" aria-hidden="true" />
               {runtime}
             </span>
           )}
-          {item.episode?.airDate && <span>Aired {dayjs(item.episode.airDate).format("MMM D, YYYY")}</span>}
-          <span>{item.remaining > 1 ? `${item.remaining} episodes to go` : "Latest episode"}</span>
+          {item.episode?.airDate && (
+            <span className="hidden sm:inline">Aired {dayjs(item.episode.airDate).format("MMM D, YYYY")}</span>
+          )}
+          <span>
+            {item.remaining > 1 ? (
+              <>
+                {item.remaining}
+                <span className="sm:hidden"> to go</span>
+                <span className="hidden sm:inline"> episodes to go</span>
+              </>
+            ) : (
+              "Latest episode"
+            )}
+          </span>
         </p>
 
         {seasonProgress !== null && (
-          <div className="mt-3 flex items-center gap-2.5">
+          <div className="mt-2 flex items-center gap-2.5 sm:mt-3">
             <div
               className="h-[3px] flex-1 overflow-hidden rounded-full bg-secondary"
               role="progressbar"
@@ -111,12 +124,13 @@ export function NextEpisodeCard({ item, kind }: { item: NextEpisodeItem; kind: "
               <div className="h-full rounded-full bg-foreground/80" style={{ width: `${seasonProgress}%` }} />
             </div>
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-              {item.position.episode - 1}/{item.seasonEpisodeCount} S{item.position.season}
+              {item.position.episode - 1}/{item.seasonEpisodeCount}
+              <span className="hidden sm:inline"> S{item.position.season}</span>
             </span>
           </div>
         )}
 
-        <div className="mt-auto pt-4">
+        <div className="mt-auto hidden pt-4 sm:block">
           <EpisodeProgressButton
             showId={item.showId}
             variant="primary"
@@ -125,6 +139,11 @@ export function NextEpisodeCard({ item, kind }: { item: NextEpisodeItem; kind: "
             showTitle={item.title}
           />
         </div>
+      </div>
+
+      {/* Phones: a thumb-sized round check instead of the full button. */}
+      <div className="shrink-0 sm:hidden">
+        <EpisodeProgressButton showId={item.showId} variant="icon" label="Mark watched" episodeCode={code} showTitle={item.title} />
       </div>
     </article>
   );

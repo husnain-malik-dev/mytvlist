@@ -15,7 +15,8 @@ type EpisodeProgressButtonProps = {
   /** Used in the confirmation toast, e.g. "S2 E5". */
   episodeCode?: string;
   showTitle?: string;
-  variant?: "subtle" | "primary";
+  /** "icon": a round check button (label kept for screen readers). */
+  variant?: "subtle" | "primary" | "icon";
   className?: string;
 };
 
@@ -81,18 +82,24 @@ export default function EpisodeProgressButton({
         "inline-flex items-center gap-1.5 rounded-full transition-[color,background-color,border-color,transform] active:scale-[0.97] disabled:opacity-60",
         variant === "primary"
           ? "h-9 bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:bg-primary/85"
-          : "h-7 border border-border px-3 text-xs text-muted-foreground hover:border-foreground/25 hover:text-foreground",
+          : variant === "icon"
+            ? "h-11 w-11 justify-center bg-primary text-primary-foreground hover:bg-primary/85"
+            : "h-7 border border-border px-3 text-xs text-muted-foreground hover:border-foreground/25 hover:text-foreground",
         className,
       )}
     >
       {isPending ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <Loader2 className={variant === "icon" ? "h-5 w-5 animate-spin" : "h-3.5 w-3.5 animate-spin"} aria-hidden="true" />
+      ) : variant === "icon" ? (
+        <Check className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
       ) : variant === "primary" ? (
         <Check className="h-3.5 w-3.5" aria-hidden="true" />
       ) : (
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
       )}
-      {label}
+      <span className={variant === "icon" ? "sr-only" : undefined}>
+        {variant === "icon" && episodeCode ? `Mark ${episodeCode} watched` : label}
+      </span>
     </button>
   );
 }
