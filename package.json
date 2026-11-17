@@ -17,7 +17,7 @@
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
     "test": "npm run test:compile && node tests/routes.test.js && node tests/logic.test.js && node tests/production-safeguards.test.js",
-    "test:compile": "tsc lib/routes.ts lib/getImagePath.ts lib/forum.ts lib/watchlist.ts lib/image-hosts.ts lib/request-ip.ts lib/episodes.ts --target es2020 --module commonjs --outDir .tmp-test --esModuleInterop --skipLibCheck --strict && node -e \"require('node:fs').writeFileSync('.tmp-test/package.json', JSON.stringify({type:'commonjs'}))\"",
+    "test:compile": "tsc lib/routes.ts lib/getImagePath.ts lib/forum.ts lib/watchlist.ts lib/image-hosts.ts lib/request-ip.ts lib/episodes.ts lib/reviews.ts --target es2020 --module commonjs --outDir .tmp-test --esModuleInterop --skipLibCheck --strict && node -e \"require('node:fs').writeFileSync('.tmp-test/package.json', JSON.stringify({type:'commonjs'}))\"",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",

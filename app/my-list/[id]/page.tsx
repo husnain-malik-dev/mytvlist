@@ -7,10 +7,12 @@ import { auth } from "@clerk/nextjs/server";
 import { getPrisma } from "@/app/db/prisma";
 import ListPrivacyToggle from "@/components/ListPrivacyToggle";
 import ListSortMenu from "@/components/ListSortMenu";
+import ReviewCard from "@/components/reviews/ReviewCard";
 import StatusTabsScroller from "@/components/StatusTabsScroller";
 import WatchlistItem, { type WatchlistEntry } from "@/components/WatchlistItem";
 import { getAuthenticatedDatabaseUser } from "@/lib/auth";
 import { getShowById } from "@/lib/getMovies";
+import { getUserReviews } from "@/lib/review-data";
 import { daysBetween, formatEpisodeCode, getUpNextState, isoDay } from "@/lib/episodes";
 import { loadTitleSnapshots, snapshotKey } from "@/lib/title-cache";
 import { hasKnownProgress } from "@/lib/up-next";
@@ -29,6 +31,7 @@ import {
 import type { Prisma } from "@/generated/prisma/client";
 
 type SearchParams = {
+  tab?: string | string[];
   status?: string | string[];
   type?: string | string[];
   sort?: string | string[];
@@ -211,6 +214,7 @@ async function Page({ params, searchParams }: PageProps) {
     );
   }
 
+  const showReviews = first(query.tab) === "reviews";
   const statusParam = first(query.status);
   const status: WatchStatus | null = isWatchStatus(statusParam) ? statusParam : null;
   const typeParam = first(query.type);
@@ -226,7 +230,7 @@ async function Page({ params, searchParams }: PageProps) {
 
   const prisma = getPrisma();
   // The whole list renders on one page: no pagination.
-  const [rows, summary, byType, byStatus] = await Promise.all([
+  const [rows, summary, byType, byStatus, reviewKeys, reviews] = await Promise.all([
     prisma.userlist.findMany({
       where,
       orderBy: getOrderBy(sort),
@@ -234,7 +238,11 @@ async function Page({ params, searchParams }: PageProps) {
     prisma.userlist.aggregate({ where: baseWhere, _count: true, _avg: { showRating: true } }),
     prisma.userlist.groupBy({ by: ["mediaType"], where: baseWhere, orderBy: { mediaType: "asc" }, _count: true }),
     prisma.userlist.groupBy({ by: ["status"], where: baseWhere, orderBy: { status: "asc" }, _count: true }),
+    // Which titles this member reviewed: the tab count and "Reviewed" markers.
+    prisma.review.findMany({ where: { userId: user.id, deletedAt: null }, select: { mediaType: true, showId: true } }),
+    showReviews ? getUserReviews(user.id, viewerId ?? null) : Promise.resolve([]),
   ]);
+  const reviewed = new Set(reviewKeys.map((key) => `${key.mediaType}:${key.showId}`));
 
   const entries: WatchlistEntry[] = (await backfillSnapshots(rows)).map((row) => ({
     id: row.id,
@@ -250,7 +258,10 @@ async function Page({ params, searchParams }: PageProps) {
   }));
 
   const upNextHints = await getUpNextHints(entries);
-  for (const entry of entries) entry.upNext = upNextHints.get(entry.id) ?? null;
+  for (const entry of entries) {
+    entry.upNext = upNextHints.get(entry.id) ?? null;
+    entry.reviewed = reviewed.has(`${entry.mediaType}:${entry.showId}`);
+  }
 
   const total = summary._count;
   const movieCount = byType.find((item) => item.mediaType === "movie")?._count || 0;
@@ -258,6 +269,7 @@ async function Page({ params, searchParams }: PageProps) {
   const statusCounts = new Map(byStatus.map((item) => [item.status, item._count]));
   const averageRating = summary._avg.showRating?.toFixed(1) || "—";
 
+  const reviewsHref = `${profilePath}?tab=reviews`;
   const hrefWith = (changes: Partial<Record<"status" | "type" | "sort", string | null>>) => {
     const qs = new URLSearchParams();
     const next = {
@@ -306,18 +318,38 @@ async function Page({ params, searchParams }: PageProps) {
           <h2 id="library-heading" className="sr-only">Saved titles</h2>
 
           <StatusTabsScroller>
-              <StatusTab href={hrefWith({ status: null })} active={!status} label="All" count={total} />
+              <StatusTab href={hrefWith({ status: null })} active={!status && !showReviews} label="All" count={total} />
               {WATCH_STATUSES.map((value) => (
                 <StatusTab
                   key={value}
                   href={hrefWith({ status: value })}
-                  active={status === value}
+                  active={!showReviews && status === value}
                   label={WATCH_STATUS_LABELS[value]}
                   count={statusCounts.get(value) || 0}
                 />
               ))}
+              <StatusTab href={reviewsHref} active={showReviews} label="Reviews" count={reviewKeys.length} />
           </StatusTabsScroller>
 
+          {showReviews ? (
+            reviews.length > 0 ? (
+              <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {reviews.map((review) => (
+                  <ReviewCard key={review.id} review={review} isSignedIn={Boolean(viewerId)} showTitle />
+                ))}
+              </div>
+            ) : (
+              <div className="py-24 text-center">
+                <h3 className="text-lg font-medium text-foreground">No reviews yet</h3>
+                <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+                  {isOwnProfile
+                    ? "Open any movie or show and use Write a review below the cast."
+                    : `${displayName} hasn't written any reviews yet.`}
+                </p>
+              </div>
+            )
+          ) : (
+          <>
           <div className="mt-4 flex items-center justify-between gap-2">
             <div className="flex shrink-0 rounded-full bg-secondary/60 p-0.5 text-[13px]" role="group" aria-label="Filter by type">
               {[
@@ -372,7 +404,8 @@ async function Page({ params, searchParams }: PageProps) {
               )}
             </div>
           )}
-
+          </>
+          )}
         </section>
       </div>
     </main>

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarClock, Clapperboard, PlayCircle, Star } from "lucide-react";
+import { CalendarClock, Clapperboard, MessageSquareText, PlayCircle, Star } from "lucide-react";
 import DeleteWatchlistItem from "@/components/DeleteWatchlistItem";
 import EpisodeProgressButton from "@/components/EpisodeProgressButton";
 import getImagePath from "@/lib/getImagePath";
@@ -21,6 +21,8 @@ export type WatchlistEntry = {
   releaseYear: number | null;
   /** From the shared title cache: what's next for this show. */
   upNext?: { kind: "next" | "returning" | "upcoming"; code: string; text: string } | null;
+  /** The member has written a review of this title. */
+  reviewed?: boolean;
 };
 
 type WatchlistItemProps = {
@@ -99,6 +101,12 @@ function WatchlistItem({ entry, canManage }: WatchlistItemProps) {
             </span>
           ) : (
             <span className="text-xs text-muted-foreground/70">Not rated</span>
+          )}
+          {entry.reviewed && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <MessageSquareText className="h-3 w-3" aria-hidden="true" />
+              Reviewed
+            </span>
           )}
         </div>
 

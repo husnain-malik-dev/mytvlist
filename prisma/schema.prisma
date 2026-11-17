@@ -38,6 +38,8 @@ model User {
   postVotes     PostVote[]
   commentVotes  CommentVote[]
   reportsFiled  ModerationReport[] @relation("ReportsFiled")
+  reviews       Review[]
+  reviewLikes   ReviewLike[]
   suspendedAt   DateTime?
   listIsPrivate Boolean        @default(false)
 }
@@ -67,8 +69,7 @@ model Userlist {
   @@index([userId, createdAt])
 }
 
-/// Trimmed TMDB data shared by every user: episode schedule, season sizes and
-/// streaming providers. Lets Up Next and My List render without calling TMDB
+/// Trimmed TMDB data shared by every user: episode schedule and season sizes. Lets Up Next and My List render without calling TMDB
 /// for every title on every visit (see lib/title-cache.ts).
 model TitleCache {
   mediaType String
@@ -77,6 +78,46 @@ model TitleCache {
   fetchedAt DateTime
 
   @@id([mediaType, showId])
+}
+
+/// One review per user per title. The star rating is not stored here: it is
+/// the reviewer's Userlist.showRating for the same title (one source of truth).
+model Review {
+  id               String    @id @default(cuid())
+  userId           String
+  mediaType        String
+  showId           String
+  body             String
+  containsSpoilers Boolean   @default(false)
+  likeCount        Int       @default(0)
+  // Snapshot so My List and moderation can render without calling TMDB.
+  title            String?
+  posterPath       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  editedAt         DateTime?
+  deletedAt        DateTime?
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  likes   ReviewLike[]
+  reports ModerationReport[]
+
+  @@unique([userId, mediaType, showId])
+  @@index([mediaType, showId, deletedAt, likeCount])
+  @@index([mediaType, showId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model ReviewLike {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  userId    String
+  reviewId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reviewId])
+  @@index([reviewId])
 }
 
 model Post {
@@ -148,12 +189,16 @@ model ModerationReport {
   post       Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
   commentId  String?
   comment    Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reviewId   String?
+  review     Review?  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
   @@unique([reporterId, postId])
   @@unique([reporterId, commentId])
+  @@unique([reporterId, reviewId])
   @@index([status, createdAt])
   @@index([postId])
   @@index([commentId])
+  @@index([reviewId])
 }
 
 model RateLimitBucket {

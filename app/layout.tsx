@@ -62,8 +62,10 @@ export default function RootLayout({
 }) {
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <html lang="en" className={`${sans.variable} ${mono.variable}`}>
-        <body className="min-h-screen overflow-x-clip bg-background font-sans text-[15px] text-foreground">
+      {/* Browser extensions (e.g. ColorZilla) add attributes to <html>/<body> before
+          React loads; this ignores those two tags only, not the page inside. */}
+      <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+        <body className="min-h-screen overflow-x-clip bg-background font-sans text-[15px] text-foreground" suppressHydrationWarning>
           <Header />
           {/* Each page renders its own main landmark element. */}
           {children}

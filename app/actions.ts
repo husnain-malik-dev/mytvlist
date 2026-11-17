@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { getPrisma } from "./db/prisma";
 import {
@@ -23,6 +25,9 @@ import { isAllowedImageUrl } from "@/lib/image-hosts";
 import { normalizeProgress, WATCH_STATUSES, type WatchStatus } from "@/lib/watchlist";
 import { countRegularEpisodes } from "@/lib/episodes";
 import { getTitleSnapshot } from "@/lib/title-cache";
+import { normalizeReviewBody, REVIEW_MAX_LENGTH, REVIEW_MIN_LENGTH, REVIEW_SORTS, REVIEWS_PAGE_SIZE } from "@/lib/reviews";
+import { getTitleReviews, type ReviewView } from "@/lib/review-data";
+import { getClientIp } from "@/lib/request-ip";
 import { logger } from "@/lib/logger";
 import { isAdmin } from "@/lib/env";
 import { consumeRateLimit, RateLimitError, rateLimits } from "@/lib/rate-limit";
@@ -323,6 +328,204 @@ export async function setListPrivacy(formData: FormData): Promise<WatchlistActio
   }
 }
 
+// ---------------------------------------------------------------------------
+// Reviews
+
+export type ReviewActionResult =
+  | { ok: true; reviewId?: string; liked?: boolean; likeCount?: number }
+  | { ok: false; message: string; fieldErrors?: Record<string, string> };
+
+const reviewIdSchema = z.string().min(1).max(32);
+
+const reviewSchema = listActionSchema.extend({
+  body: z
+    .string()
+    .transform(normalizeReviewBody)
+    .pipe(
+      z
+        .string()
+        .min(REVIEW_MIN_LENGTH, `Write at least ${REVIEW_MIN_LENGTH} characters.`)
+        .max(REVIEW_MAX_LENGTH, `Keep it under ${REVIEW_MAX_LENGTH.toLocaleString()} characters.`),
+    ),
+  rating: z.coerce.number().int().min(1, "Choose a rating from 1 to 10.").max(10, "Choose a rating from 1 to 10."),
+  containsSpoilers: z.enum(["true", "false"]).transform((value) => value === "true"),
+});
+
+class ReviewError extends Error {}
+
+function reviewFailure(error: unknown, fallback: string): ReviewActionResult {
+  if (error instanceof ReviewError) return { ok: false, message: error.message };
+  if (error instanceof Error && error.message === "User not authenticated") {
+    return { ok: false, message: "Please sign in to continue." };
+  }
+  return forumFailure(error, fallback) as ReviewActionResult;
+}
+
+/**
+ * Writes or updates the viewer's review of a title. The star rating is the
+ * one on their list, so it is saved there; a title not yet on the list is
+ * added as Completed (you reviewed it, so you watched it).
+ */
+export async function saveReview(formData: FormData): Promise<ReviewActionResult> {
+  try {
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.review, databaseUser.id);
+    const payload = reviewSchema.parse({
+      mediaType: getFormString(formData, "mediaType"),
+      showId: getFormString(formData, "showId"),
+      body: getFormString(formData, "body"),
+      rating: getFormString(formData, "rating"),
+      containsSpoilers: getFormString(formData, "containsSpoilers") || "false",
+    });
+
+    const details = await getShowById(payload.mediaType, payload.showId);
+    const title = details.title || details.name || null;
+    const posterPath = details.poster_path || null;
+    const releaseDate = details.release_date || details.first_air_date;
+    const totalEpisodes = payload.mediaType === "tv" ? details.number_of_episodes ?? null : null;
+    const key = { userId: databaseUser.id, mediaType: payload.mediaType, showId: payload.showId };
+    const now = new Date();
+
+    const reviewId = await getPrisma().$transaction(async (tx) => {
+      const entry = await tx.userlist.findUnique({ where: { userId_mediaType_showId: key }, select: { id: true } });
+      if (entry) {
+        await tx.userlist.update({ where: { userId_mediaType_showId: key }, data: { showRating: payload.rating } });
+      } else {
+        const progress = normalizeProgress({ status: "COMPLETED", episodesWatched: null, totalEpisodes });
+        await tx.userlist.create({
+          data: {
+            ...key,
+            status: progress.status,
+            episodesWatched: payload.mediaType === "tv" ? progress.episodesWatched : null,
+            showRating: payload.rating,
+            title,
+            posterPath,
+            releaseYear: releaseDate ? Number.parseInt(releaseDate.slice(0, 4), 10) || null : null,
+            totalEpisodes,
+            completedAt: now,
+          },
+        });
+      }
+
+      const existing = await tx.review.findUnique({
+        where: { userId_mediaType_showId: key },
+        select: { id: true, deletedAt: true },
+      });
+      if (!existing) {
+        const created = await tx.review.create({
+          data: { ...key, body: payload.body, containsSpoilers: payload.containsSpoilers, title, posterPath },
+          select: { id: true },
+        });
+        return created.id;
+      }
+      if (existing.deletedAt) {
+        // Rewriting a deleted review starts fresh: new date, no old likes.
+        await tx.reviewLike.deleteMany({ where: { reviewId: existing.id } });
+      }
+      await tx.review.update({
+        where: { id: existing.id },
+        data: {
+          body: payload.body,
+          containsSpoilers: payload.containsSpoilers,
+          title,
+          posterPath,
+          ...(existing.deletedAt
+            ? { deletedAt: null, editedAt: null, createdAt: now, likeCount: 0 }
+            : { editedAt: now }),
+        },
+      });
+      return existing.id;
+    });
+
+    revalidateWatchlist(clerkUser);
+    return { ok: true, reviewId };
+  } catch (error) {
+    return reviewFailure(error, "We couldn't save your review.");
+  }
+}
+
+export async function deleteReview(formData: FormData): Promise<ReviewActionResult> {
+  try {
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    await consumeRateLimit(rateLimits.review, databaseUser.id);
+    const reviewId = reviewIdSchema.parse(getFormString(formData, "reviewId"));
+    const review = await getPrisma().review.findUnique({ where: { id: reviewId }, select: { userId: true, deletedAt: true } });
+    if (!review || review.deletedAt || review.userId !== databaseUser.id) {
+      return { ok: false, message: "You can't delete this review." };
+    }
+    // Soft delete keeps reports intact; the rating stays on the list.
+    await getPrisma().review.update({ where: { id: reviewId }, data: { deletedAt: new Date() } });
+    revalidateWatchlist(clerkUser);
+    return { ok: true, reviewId };
+  } catch (error) {
+    return reviewFailure(error, "We couldn't delete your review.");
+  }
+}
+
+/** Like or unlike someone else's review. */
+export async function toggleReviewLike(formData: FormData): Promise<ReviewActionResult> {
+  try {
+    const { databaseUser } = await getAuthenticatedDatabaseUser();
+    await consumeRateLimit(rateLimits.vote, databaseUser.id);
+    const reviewId = reviewIdSchema.parse(getFormString(formData, "reviewId"));
+
+    const result = await getPrisma().$transaction(async (tx) => {
+      const review = await tx.review.findUnique({ where: { id: reviewId }, select: { userId: true, deletedAt: true } });
+      if (!review || review.deletedAt) throw new ReviewError("This review is no longer available.");
+      if (review.userId === databaseUser.id) throw new ReviewError("You can't like your own review.");
+
+      const removed = await tx.reviewLike.deleteMany({ where: { userId: databaseUser.id, reviewId } });
+      const liked = removed.count === 0;
+      if (liked) await tx.reviewLike.create({ data: { userId: databaseUser.id, reviewId } });
+      const updated = await tx.review.update({
+        where: { id: reviewId },
+        data: { likeCount: { increment: liked ? 1 : -removed.count } },
+        select: { likeCount: true },
+      });
+      return { liked, likeCount: Math.max(0, updated.likeCount) };
+    });
+
+    return { ok: true, reviewId, ...result };
+  } catch (error) {
+    return reviewFailure(error, "We couldn't update your like.");
+  }
+}
+
+export type LoadReviewsResult =
+  | { ok: true; reviews: ReviewView[]; hasMore: boolean }
+  | { ok: false; message: string };
+
+const loadReviewsSchema = listActionSchema.extend({
+  sort: z.enum(REVIEW_SORTS),
+  page: z.coerce.number().int().min(1).max(500),
+});
+
+/** Next page of a title's reviews for the infinite list (signed-out allowed). */
+export async function loadMoreReviews(formData: FormData): Promise<LoadReviewsResult> {
+  try {
+    const { userId } = await auth();
+    await consumeRateLimit(rateLimits.forumRead, userId ?? getClientIp(await headers()));
+    const payload = loadReviewsSchema.parse({
+      mediaType: getFormString(formData, "mediaType"),
+      showId: getFormString(formData, "showId"),
+      sort: getFormString(formData, "sort"),
+      page: getFormString(formData, "page"),
+    });
+    const result = await getTitleReviews({ ...payload, pageSize: REVIEWS_PAGE_SIZE, viewerId: userId ?? null });
+    return {
+      ok: true,
+      reviews: result.reviews,
+      hasMore: payload.page * REVIEWS_PAGE_SIZE < result.listTotal,
+    };
+  } catch (error) {
+    if (error instanceof RateLimitError) {
+      return { ok: false, message: `Slow down a little. Try again in ${error.retryAfter} seconds.` };
+    }
+    logger.error("reviews_load_more_failed", error);
+    return { ok: false, message: "Couldn't load more reviews." };
+  }
+}
+
 export async function createForumPost(formData: FormData): Promise<ForumActionResult> {
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
@@ -511,10 +714,12 @@ export async function reportForumContent(formData: FormData): Promise<ForumActio
   try {
     const { databaseUser } = await getAuthenticatedDatabaseUser();
     await consumeRateLimit(rateLimits.report, databaseUser.id);
-    const target = z.enum(["post", "comment"]).parse(getFormString(formData, "target"));
+    const target = z.enum(["post", "comment", "review"]).parse(getFormString(formData, "target"));
     const targetId = target === "post"
       ? postIdSchema.parse(getFormString(formData, "targetId"))
-      : commentIdSchema.parse(getFormString(formData, "targetId"));
+      : target === "review"
+        ? reviewIdSchema.parse(getFormString(formData, "targetId"))
+        : commentIdSchema.parse(getFormString(formData, "targetId"));
     const reason = z.enum(FORUM_REPORT_REASONS).parse(getFormString(formData, "reason"));
     const details = z.string().trim().max(500).parse(getFormString(formData, "details"));
 
@@ -525,6 +730,15 @@ export async function reportForumContent(formData: FormData): Promise<ForumActio
       await getPrisma().moderationReport.upsert({
         where: { reporterId_postId: { reporterId: databaseUser.id, postId: targetId } },
         create: { reporterId: databaseUser.id, postId: targetId, reason, details: details || null },
+        update: { reason, details: details || null, status: "OPEN", resolvedAt: null },
+      });
+    } else if (target === "review") {
+      const review = await getPrisma().review.findUnique({ where: { id: targetId }, select: { userId: true, deletedAt: true } });
+      if (!review || review.deletedAt) return { ok: false, message: "This review is no longer available." };
+      if (review.userId === databaseUser.id) return { ok: false, message: "You cannot report your own review." };
+      await getPrisma().moderationReport.upsert({
+        where: { reporterId_reviewId: { reporterId: databaseUser.id, reviewId: targetId } },
+        create: { reporterId: databaseUser.id, reviewId: targetId, reason, details: details || null },
         update: { reason, details: details || null, status: "OPEN", resolvedAt: null },
       });
     } else {
@@ -573,15 +787,21 @@ export async function resolveModerationReport(formData: FormData): Promise<Forum
       select: {
         postId: true,
         commentId: true,
+        reviewId: true,
         post: { select: { userId: true } },
         comment: { select: { userId: true, postId: true } },
+        review: { select: { userId: true } },
       },
     });
     if (!report) return { ok: false, message: "That report no longer exists." };
 
     const now = new Date();
-    const authorId = report.post?.userId ?? report.comment?.userId ?? null;
-    const contentWhere = report.postId ? { postId: report.postId } : { commentId: report.commentId };
+    const authorId = report.post?.userId ?? report.comment?.userId ?? report.review?.userId ?? null;
+    const contentWhere = report.postId
+      ? { postId: report.postId }
+      : report.reviewId
+        ? { reviewId: report.reviewId }
+        : { commentId: report.commentId };
 
     await prisma.$transaction(async (tx) => {
       if (action === "DISMISS" || action === "RESOLVE") {
@@ -594,6 +814,7 @@ export async function resolveModerationReport(formData: FormData): Promise<Forum
       if (action === "REMOVE_CONTENT") {
         if (report.postId) await tx.post.update({ where: { id: report.postId }, data: { deletedAt: now } });
         if (report.commentId) await tx.comment.update({ where: { id: report.commentId }, data: { deletedAt: now } });
+        if (report.reviewId) await tx.review.update({ where: { id: report.reviewId }, data: { deletedAt: now } });
       } else {
         if (!authorId) throw new ModerationError("This content has no author account to update.");
         if (isAdmin(authorId)) throw new ModerationError("Administrators cannot be suspended here.");

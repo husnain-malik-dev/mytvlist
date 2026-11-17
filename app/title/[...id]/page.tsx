@@ -8,32 +8,41 @@ import { CalendarClock, ChevronLeft, PlayCircle, Star } from "lucide-react";
 import { auth } from "@clerk/nextjs/server";
 import { getPrisma } from "@/app/db/prisma";
 import ShowDetailSlider from "@/components/ShowDetailSlider";
+import ReviewSection from "@/components/reviews/ReviewSection";
 import TitleListForm from "@/components/TitleListForm";
 import { formatEpisodeCode, getUpNextState, isoDay, type EpisodeInfo } from "@/lib/episodes";
 import { getShowPageData } from "@/lib/getMovies";
 import getImagePath from "@/lib/getImagePath";
 import { logger } from "@/lib/logger";
+import { parseReviewSort } from "@/lib/reviews";
 import { getTitlePath, MediaType, slugifyTitle } from "@/lib/routes";
 import { isWatchStatus } from "@/lib/watchlist";
 import type { EpisodeSummary, ShowCredits, ShowDetails } from "@/typings";
 
-type PageProps = { params: Promise<{ id: string[] }> };
+type SearchParams = { sort?: string | string[] };
+type PageProps = { params: Promise<{ id: string[] }>; searchParams?: Promise<SearchParams> };
 
+const first = (value?: string | string[]) => (Array.isArray(value) ? value[0] : value);
+
+/**
+ * /title/{type}/{slug}/{id}           title page
+ * /title/{type}/{slug}/{id}/reviews   all reviews for the title
+ */
 function parseParams(id: string[]) {
-  const [mediaType, slug, showId] = id;
+  const [mediaType, slug, showId, subpage] = id;
   if (
-    id.length !== 3 ||
+    (id.length !== 3 && !(id.length === 4 && subpage === "reviews")) ||
     (mediaType !== "movie" && mediaType !== "tv") ||
     !showId ||
     !/^\d+$/.test(showId)
   ) {
     return null;
   }
-  return { mediaType: mediaType as MediaType, slug: slug ?? "", showId };
+  return { mediaType: mediaType as MediaType, slug: slug ?? "", showId, isReviews: subpage === "reviews" };
 }
 
 /** One canonical URL per title, e.g. /title/movie/spider-man-homecoming/315635 */
-function redirectToCanonicalSlug(mediaType: MediaType, slug: string, showId: string, title: string) {
+function redirectToCanonicalSlug(mediaType: MediaType, slug: string, showId: string, title: string, isReviews = false) {
   let requestedSlug = slug;
   try {
     requestedSlug = decodeURIComponent(slug);
@@ -41,7 +50,7 @@ function redirectToCanonicalSlug(mediaType: MediaType, slug: string, showId: str
     // malformed escape: keep the raw value, which will not match
   }
   if (requestedSlug !== slugifyTitle(title)) {
-    permanentRedirect(getTitlePath(mediaType, title, showId));
+    permanentRedirect(`${getTitlePath(mediaType, title, showId)}${isReviews ? "/reviews" : ""}`);
   }
 }
 
@@ -54,7 +63,7 @@ const loadShow = cache(async (mediaType: MediaType, showId: string) => {
   }
 });
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const parsed = parseParams((await params).id);
   if (!parsed) notFound();
   const pageData = await loadShow(parsed.mediaType, parsed.showId);
@@ -64,7 +73,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = details.title || details.name || "Untitled";
   // Metadata resolves before streaming starts for crawlers, so redirecting
   // here gives search engines a real 308 (browsers get the same redirect).
-  redirectToCanonicalSlug(parsed.mediaType, parsed.slug, parsed.showId, title);
+  redirectToCanonicalSlug(parsed.mediaType, parsed.slug, parsed.showId, title, parsed.isReviews);
   const year = (details.release_date || details.first_air_date)?.slice(0, 4);
   const heading = year ? `${title} (${year})` : title;
   const description =
@@ -72,6 +81,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     `Track ${title} on MY TV LIST: rate it, log your progress, and discuss it with the community.`;
   const canonical = getTitlePath(parsed.mediaType, title, parsed.showId);
   const images = details.poster_path ? [getImagePath(details.poster_path, false, "w500")] : undefined;
+
+  if (parsed.isReviews) {
+    const query = (await searchParams) ?? {};
+    const reviewsPath = `${canonical}/reviews`;
+    // Only the default sort is indexable; other sorts are the same reviews reordered.
+    const isDefault = !first(query.sort);
+    return {
+      title: `Reviews of ${heading}`,
+      description: `Read what the mytvlist community thinks of ${title}, and add your own review.`,
+      alternates: { canonical: reviewsPath },
+      robots: isDefault ? undefined : { index: false, follow: true },
+      openGraph: { title: `Reviews of ${heading}`, url: reviewsPath, images },
+    };
+  }
 
   return {
     title: heading,
@@ -147,10 +170,12 @@ function getPeople(credits: ShowCredits, jobs: string[]) {
     .filter((name, index, people) => people.indexOf(name) === index);
 }
 
-export default async function TitlePage({ params }: PageProps) {
+export default async function TitlePage({ params, searchParams }: PageProps) {
   const parsed = parseParams((await params).id);
   if (!parsed) notFound();
-  const { mediaType, slug, showId } = parsed;
+  const { mediaType, slug, showId, isReviews } = parsed;
+  const query = (await searchParams) ?? {};
+  const reviewSort = parseReviewSort(first(query.sort));
 
   // A TMDB failure means "not found"; an auth/DB failure must not masquerade as a 404.
   const [pageData, { userId }] = await Promise.all([loadShow(mediaType, showId), auth()]);
@@ -159,7 +184,7 @@ export default async function TitlePage({ params }: PageProps) {
   const data: ShowDetails = pageData.details;
   const title = data.title || data.name || "Untitled";
 
-  redirectToCanonicalSlug(mediaType, slug, showId, title);
+  redirectToCanonicalSlug(mediaType, slug, showId, title, isReviews);
 
   const releaseDate = data.release_date || data.first_air_date;
   let listEntry: Awaited<ReturnType<ReturnType<typeof getPrisma>["userlist"]["findUnique"]>> = null;
@@ -173,6 +198,51 @@ export default async function TitlePage({ params }: PageProps) {
       logger.error("title_page_list_entry_failed", error, { mediaType, showId });
     }
   }
+  const titlePath = getTitlePath(mediaType, title, showId);
+  const reviewProps = {
+    mediaType,
+    showId,
+    title,
+    titlePath,
+    viewerId: userId ?? null,
+    viewerRating: listEntry?.showRating ?? null,
+    viewerOnList: Boolean(listEntry),
+    sort: reviewSort,
+    schemaType: mediaType === "movie" ? ("Movie" as const) : ("TVSeries" as const),
+  };
+
+  if (isReviews) {
+    const year = releaseDate ? dayjs(releaseDate).format("YYYY") : null;
+    return (
+      <main className="min-h-screen bg-background pb-24 pt-16">
+        <div className="mx-auto max-w-[880px] px-4 sm:px-6 lg:px-8">
+          <Link
+            href={titlePath}
+            className="-ml-1 mt-10 inline-flex items-center gap-1 rounded-full py-1 pl-1 pr-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground sm:mt-16"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            {title}
+          </Link>
+          <div className="mt-6 flex items-center gap-4">
+            <div className="relative aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-lg bg-secondary ring-1 ring-inset ring-white/[0.08]">
+              {data.poster_path && (
+                <Image src={getImagePath(data.poster_path, false, "w185")} alt="" fill sizes="64px" className="object-cover" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[13px] text-muted-foreground">
+                {mediaType === "movie" ? "Movie" : "Series"}
+                {year ? ` · ${year}` : ""}
+              </p>
+              <p className="truncate text-2xl font-semibold tracking-[-0.03em] text-foreground">{title}</p>
+            </div>
+          </div>
+          <ReviewSection {...reviewProps} mode="full" />
+        </div>
+      </main>
+    );
+  }
+
   const nextNote = mediaType === "tv" && listEntry ? getViewerNextNote(data, listEntry) : null;
   const directors = getPeople(pageData.credits, ["Director"]);
   const writers = getPeople(pageData.credits, ["Screenplay", "Story", "Writer"]);
@@ -319,6 +389,7 @@ export default async function TitlePage({ params }: PageProps) {
         </dl>
 
         <ShowDetailSlider title="Cast" movies={pageData.credits.cast} />
+        <ReviewSection {...reviewProps} mode="preview" />
         <ShowDetailSlider title="More like this" movies={pageData.similar.results} />
         <ShowDetailSlider title="Recommended" movies={pageData.recommendations.results} />
       </div>

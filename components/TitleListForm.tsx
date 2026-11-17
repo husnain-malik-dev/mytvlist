@@ -25,7 +25,7 @@ import {
 
 const NO_RATING = "none";
 
-const ratingLabels = [
+export const ratingLabels = [
   { value: "10", label: "10 · Masterpiece" },
   { value: "9", label: "9 · Great" },
   { value: "8", label: "8 · Very good" },

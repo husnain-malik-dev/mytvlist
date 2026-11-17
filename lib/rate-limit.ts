@@ -67,6 +67,7 @@ export const rateLimits = {
   vote: { name: "forum-vote", limit: 60, windowSeconds: 60 },
   report: { name: "forum-report", limit: 10, windowSeconds: 3600 },
   watchlist: { name: "watchlist", limit: 30, windowSeconds: 60 },
+  review: { name: "review", limit: 10, windowSeconds: 3600 },
   upload: { name: "upload", limit: 10, windowSeconds: 3600 },
   moderation: { name: "moderation", limit: 120, windowSeconds: 60 },
 } satisfies Record<string, RateLimitPolicy>;

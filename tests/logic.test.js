@@ -117,3 +117,25 @@ console.log("Watchlist, vote, image host and IP tests passed.");
 
 console.log("up-next logic tests passed");
 
+
+// --- reviews ---
+{
+  const { parseReviewSort, summarizeRatings, progressBadge, normalizeReviewBody } = require("../.tmp-test/reviews.js");
+  assert.equal(parseReviewSort("newest"), "newest");
+  assert.equal(parseReviewSort("1; drop"), "top", "unknown sorts fall back to most liked");
+  assert.equal(normalizeReviewBody("  Great show.\r\n\r\n\r\n\r\nLoved it.  \n"), "Great show.\n\nLoved it.");
+
+  const summary = summarizeRatings([{ rating: 10, count: 2 }, { rating: 7, count: 1 }, { rating: null, count: 5 }, { rating: 11, count: 1 }]);
+  assert.equal(summary.count, 3, "unrated and out-of-range rows are ignored");
+  assert.equal(summary.average, 9);
+  assert.equal(summary.counts[9], 2);
+  assert.equal(summary.counts[6], 1);
+  assert.deepEqual(summarizeRatings([]), { count: 0, average: null, counts: Array(10).fill(0) });
+
+  assert.equal(progressBadge({ mediaType: "tv", status: "WATCHING", episodesWatched: 8, totalEpisodes: 24 }), "Watching · 8/24 eps");
+  assert.equal(progressBadge({ mediaType: "tv", status: "COMPLETED", episodesWatched: 24, totalEpisodes: 24 }), "Completed");
+  assert.equal(progressBadge({ mediaType: "movie", status: "COMPLETED", episodesWatched: null, totalEpisodes: null }), "Watched");
+  assert.equal(progressBadge({ mediaType: "tv", status: "DROPPED", episodesWatched: 0, totalEpisodes: 10 }), "Dropped");
+  assert.equal(progressBadge(null), null);
+  console.log("review logic tests passed");
+}
