@@ -4,17 +4,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import dayjs from "dayjs";
-import { ChevronLeft, Star } from "lucide-react";
+import { CalendarClock, ChevronLeft, PlayCircle, Star } from "lucide-react";
 import { auth } from "@clerk/nextjs/server";
 import { getPrisma } from "@/app/db/prisma";
 import ShowDetailSlider from "@/components/ShowDetailSlider";
 import TitleListForm from "@/components/TitleListForm";
+import { formatEpisodeCode, getUpNextState, isoDay, type EpisodeInfo } from "@/lib/episodes";
 import { getShowPageData } from "@/lib/getMovies";
 import getImagePath from "@/lib/getImagePath";
 import { logger } from "@/lib/logger";
 import { getTitlePath, MediaType, slugifyTitle } from "@/lib/routes";
 import { isWatchStatus } from "@/lib/watchlist";
-import { ShowCredits, ShowDetails } from "@/typings";
+import type { EpisodeSummary, ShowCredits, ShowDetails } from "@/typings";
 
 type PageProps = { params: Promise<{ id: string[] }> };
 
@@ -94,6 +95,51 @@ function formatRuntime(totalMinutes?: number) {
   return `${hours}h${minutes ? ` ${minutes}m` : ""}`;
 }
 
+function toEpisodeInfo(episode: EpisodeSummary | null | undefined): EpisodeInfo | null {
+  if (!episode) return null;
+  return {
+    season: episode.season_number,
+    episode: episode.episode_number,
+    name: episode.name || null,
+    airDate: episode.air_date || null,
+    runtime: null,
+    stillPath: null,
+    type: episode.episode_type || null,
+  };
+}
+
+/** One line under the list controls: what this viewer should watch next. */
+function getViewerNextNote(data: ShowDetails, entry: { status: string; episodesWatched: number | null }) {
+  if (entry.status === "DROPPED" || entry.status === "PLAN_TO_WATCH") return null;
+  // Completed before episode tracking existed: progress unknown.
+  if (entry.status === "COMPLETED" && entry.episodesWatched === null) return null;
+  const state = getUpNextState(
+    {
+      seasons: (data.seasons ?? []).map((season) => ({
+        season: season.season_number,
+        episodeCount: season.episode_count ?? 0,
+        airDate: season.air_date ?? null,
+      })),
+      lastEpisode: toEpisodeInfo(data.last_episode_to_air),
+      nextEpisode: toEpisodeInfo(data.next_episode_to_air),
+      status: data.status || null,
+    },
+    entry.episodesWatched ?? 0,
+    isoDay(new Date()),
+  );
+  if (state.kind === "next") {
+    const lead = entry.status === "COMPLETED" ? "New episodes are out." : "Up next for you:";
+    return { icon: "play" as const, text: `${lead} ${formatEpisodeCode(state.position)}${state.remaining > 1 ? ` · ${state.remaining} to catch up on` : ""}` };
+  }
+  if (state.kind === "caught-up" && state.upcoming?.airDate) {
+    return {
+      icon: "calendar" as const,
+      text: `You're caught up. ${formatEpisodeCode(state.upcoming)} airs ${dayjs(state.upcoming.airDate).format("ddd, MMM D")}.`,
+    };
+  }
+  return null;
+}
+
 function getPeople(credits: ShowCredits, jobs: string[]) {
   return credits.crew
     .filter((person) => jobs.includes(person.job))
@@ -127,6 +173,7 @@ export default async function TitlePage({ params }: PageProps) {
       logger.error("title_page_list_entry_failed", error, { mediaType, showId });
     }
   }
+  const nextNote = mediaType === "tv" && listEntry ? getViewerNextNote(data, listEntry) : null;
   const directors = getPeople(pageData.credits, ["Director"]);
   const writers = getPeople(pageData.credits, ["Screenplay", "Story", "Writer"]);
   const creators = data.created_by?.map((person) => person.name) ?? [];
@@ -240,6 +287,21 @@ export default async function TitlePage({ params }: PageProps) {
                       : null
                   }
                 />
+                {nextNote && (
+                  <p className="mt-4 flex items-center gap-2 text-[13px] text-muted-foreground">
+                    {nextNote.icon === "play" ? (
+                      <PlayCircle className="h-4 w-4 shrink-0 text-signal" aria-hidden="true" />
+                    ) : (
+                      <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {nextNote.text}{" "}
+                      <Link href="/up-next" className="text-foreground underline-offset-4 hover:underline">
+                        Open Up next
+                      </Link>
+                    </span>
+                  </p>
+                )}
               </div>
             </div>
           </div>

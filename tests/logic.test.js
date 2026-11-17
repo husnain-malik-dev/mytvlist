@@ -61,3 +61,59 @@ assert.equal(getClientIp(headers({ "x-forwarded-for": "2.2.2.2, 3.3.3.3" })), "2
 assert.equal(getClientIp(headers({})), "unknown");
 
 console.log("Watchlist, vote, image host and IP tests passed.");
+
+// --- episode math (Up Next) ---
+{
+  const { locateEpisode, episodeIndex, getUpNextState, countAiredEpisodes, episodeBadge } = require("../.tmp-test/episodes.js");
+  const seasons = [
+    { season: 0, episodeCount: 3, airDate: null }, // specials are ignored
+    { season: 1, episodeCount: 10, airDate: "2020-01-01" },
+    { season: 2, episodeCount: 8, airDate: "2022-01-01" },
+    { season: 3, episodeCount: 0, airDate: null }, // announced, no episodes yet
+  ];
+  assert.deepEqual(locateEpisode(seasons, 1), { season: 1, episode: 1 });
+  assert.deepEqual(locateEpisode(seasons, 10), { season: 1, episode: 10 });
+  assert.deepEqual(locateEpisode(seasons, 11), { season: 2, episode: 1 }, "rolls into the next season");
+  assert.equal(locateEpisode(seasons, 19), null, "past the last known episode");
+  assert.equal(locateEpisode(seasons, 0), null);
+  assert.equal(episodeIndex(seasons, { season: 2, episode: 3 }), 13);
+  assert.equal(episodeIndex(seasons, { season: 2, episode: 9 }), null);
+
+  const ep = (season, episode, airDate, type = "standard") => ({ season, episode, airDate, name: null, runtime: null, stillPath: null, type });
+  const airing = {
+    seasons,
+    lastEpisode: ep(2, 4, "2026-11-10"),
+    nextEpisode: ep(2, 5, "2026-11-20"),
+    status: "Returning Series",
+  };
+  const today = "2026-11-17";
+  assert.equal(countAiredEpisodes(airing, today), 14);
+  assert.deepEqual(getUpNextState(airing, 12, today), {
+    kind: "next",
+    position: { season: 2, episode: 3 },
+    airedCount: 14,
+    remaining: 2,
+    isSeasonStart: false,
+  });
+  assert.equal(getUpNextState(airing, 10, today).isSeasonStart, true, "S2 E1 starts a season");
+  assert.deepEqual(getUpNextState(airing, 14, today), { kind: "caught-up", upcoming: airing.nextEpisode });
+  assert.equal(getUpNextState(airing, null, today).position.episode, 1, "no progress = first episode");
+  assert.equal(
+    countAiredEpisodes({ ...airing, lastEpisode: ep(2, 5, "2026-11-20") }, today),
+    14,
+    "a 'last' episode dated in the future is not counted as aired",
+  );
+
+  const ended = { seasons, lastEpisode: ep(2, 8, "2022-03-01"), nextEpisode: null, status: "Ended" };
+  assert.deepEqual(getUpNextState(ended, 18, today), { kind: "finished" });
+  assert.deepEqual(getUpNextState({ ...ended, status: "Returning Series" }, 18, today), { kind: "caught-up", upcoming: null });
+  assert.deepEqual(getUpNextState({ seasons: [], lastEpisode: null, nextEpisode: null, status: null }, 0, today), { kind: "unknown" });
+
+  assert.equal(episodeBadge(ep(1, 1, null)), "Series premiere");
+  assert.equal(episodeBadge(ep(3, 1, null)), "Season premiere");
+  assert.equal(episodeBadge(ep(3, 8, null, "finale")), "Finale");
+  assert.equal(episodeBadge(ep(3, 4, null)), null);
+}
+
+console.log("up-next logic tests passed");
+

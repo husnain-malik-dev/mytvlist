@@ -21,6 +21,8 @@ import {
 import { getShowById } from "@/lib/getMovies";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import { normalizeProgress, WATCH_STATUSES, type WatchStatus } from "@/lib/watchlist";
+import { countRegularEpisodes } from "@/lib/episodes";
+import { getTitleSnapshot } from "@/lib/title-cache";
 import { logger } from "@/lib/logger";
 import { isAdmin } from "@/lib/env";
 import { consumeRateLimit, RateLimitError, rateLimits } from "@/lib/rate-limit";
@@ -43,7 +45,14 @@ const saveEntrySchema = listActionSchema.extend({
 });
 
 export type WatchlistActionResult =
-  | { ok: true; status?: string; episodesWatched?: number | null; isPrivate?: boolean }
+  | {
+      ok: true;
+      status?: string;
+      episodesWatched?: number | null;
+      isPrivate?: boolean;
+      /** State before the change, so the client can offer Undo. */
+      previous?: { status: string; episodesWatched: number | null };
+    }
   | { ok: false; message: string };
 
 const postIdSchema = z.string().uuid();
@@ -115,6 +124,7 @@ function watchlistFailure(error: unknown, event: string, userId?: string): Watch
 function revalidateWatchlist(clerkUser: { id: string; username?: string | null }) {
   revalidatePath(`/my-list/${getUserProfileIdentifier(clerkUser)}`);
   revalidatePath(`/my-list/${encodeURIComponent(clerkUser.id)}`);
+  revalidatePath("/up-next");
 }
 
 /** Adds or updates a title on the signed-in user's list (status, optional rating, progress). */
@@ -173,7 +183,23 @@ export async function saveWatchlistEntry(formData: FormData): Promise<WatchlistA
   }
 }
 
-/** Marks one more episode as watched (TV only). */
+/** Freshest known episode count for a show (TMDB via the shared cache). */
+async function getFreshEpisodeTotal(showId: string): Promise<number | null> {
+  try {
+    const snapshot = await getTitleSnapshot("tv", showId);
+    if (snapshot?.kind !== "tv") return null;
+    return countRegularEpisodes(snapshot.seasons) || snapshot.totalEpisodes;
+  } catch (error) {
+    logger.warn("episode_total_refresh_failed", { showId, error: String(error) });
+    return null;
+  }
+}
+
+/**
+ * Marks the next episode as watched (TV only). Uses the show's current episode
+ * count, so a finished show that gets a new season moves back to Watching
+ * instead of being capped at the old total.
+ */
 export async function incrementEpisodeProgress(formData: FormData): Promise<WatchlistActionResult> {
   let userId: string | undefined;
   try {
@@ -190,25 +216,72 @@ export async function incrementEpisodeProgress(formData: FormData): Promise<Watc
     const entry = await getPrisma().userlist.findUnique({ where: { userId_mediaType_showId: key } });
     if (!entry) return { ok: false, message: "Add this show to your list first." };
 
-    const currentStatus = entry.status as WatchStatus;
-    const progress = normalizeProgress({
-      status: currentStatus === "PLAN_TO_WATCH" ? "WATCHING" : currentStatus,
-      episodesWatched: (entry.episodesWatched ?? 0) + 1,
-      totalEpisodes: entry.totalEpisodes,
-    });
+    const totalEpisodes = (await getFreshEpisodeTotal(payload.showId)) ?? entry.totalEpisodes;
+    const watched = entry.episodesWatched ?? 0;
+    if (totalEpisodes !== null && watched >= totalEpisodes) {
+      return { ok: false, message: "You've already watched every episode." };
+    }
+
+    // Logging an episode means you're watching it, whatever the old status was.
+    const progress = normalizeProgress({ status: "WATCHING", episodesWatched: watched + 1, totalEpisodes });
     await getPrisma().userlist.update({
       where: { userId_mediaType_showId: key },
       data: {
         status: progress.status,
         episodesWatched: progress.episodesWatched,
+        totalEpisodes,
         completedAt: progress.status === "COMPLETED" ? entry.completedAt ?? new Date() : null,
       },
     });
 
     revalidateWatchlist(clerkUser);
-    return { ok: true, status: progress.status, episodesWatched: progress.episodesWatched };
+    return {
+      ok: true,
+      status: progress.status,
+      episodesWatched: progress.episodesWatched,
+      previous: { status: entry.status, episodesWatched: entry.episodesWatched },
+    };
   } catch (error) {
     return watchlistFailure(error, "watchlist_progress_failed", userId);
+  }
+}
+
+const restoreProgressSchema = listActionSchema.extend({
+  status: z.enum(WATCH_STATUSES),
+  episodesWatched: optionalInt(100_000),
+});
+
+/** Undo for incrementEpisodeProgress: puts back the previous status and count. */
+export async function restoreEpisodeProgress(formData: FormData): Promise<WatchlistActionResult> {
+  let userId: string | undefined;
+  try {
+    const { clerkUser, databaseUser } = await getAuthenticatedDatabaseUser({ allowSuspended: true });
+    userId = databaseUser.id;
+    await consumeRateLimit(rateLimits.watchlist, databaseUser.id);
+    const payload = restoreProgressSchema.parse({
+      mediaType: getFormString(formData, "mediaType"),
+      showId: getFormString(formData, "showId"),
+      status: getFormString(formData, "status"),
+      episodesWatched: getFormString(formData, "episodesWatched"),
+    });
+
+    const key = { userId: databaseUser.id, mediaType: payload.mediaType, showId: payload.showId };
+    const entry = await getPrisma().userlist.findUnique({ where: { userId_mediaType_showId: key }, select: { completedAt: true } });
+    if (!entry) return { ok: false, message: "This title is no longer on your list." };
+
+    await getPrisma().userlist.update({
+      where: { userId_mediaType_showId: key },
+      data: {
+        status: payload.status,
+        episodesWatched: payload.episodesWatched,
+        completedAt: payload.status === "COMPLETED" ? entry.completedAt ?? new Date() : null,
+      },
+    });
+
+    revalidateWatchlist(clerkUser);
+    return { ok: true, status: payload.status, episodesWatched: payload.episodesWatched };
+  } catch (error) {
+    return watchlistFailure(error, "watchlist_restore_failed", userId);
   }
 }
 

@@ -67,6 +67,18 @@ model Userlist {
   @@index([userId, createdAt])
 }
 
+/// Trimmed TMDB data shared by every user: episode schedule, season sizes and
+/// streaming providers. Lets Up Next and My List render without calling TMDB
+/// for every title on every visit (see lib/title-cache.ts).
+model TitleCache {
+  mediaType String
+  showId    String
+  data      Json
+  fetchedAt DateTime
+
+  @@id([mediaType, showId])
+}
+
 model Post {
   id                String  @id @default(uuid())
   title             String

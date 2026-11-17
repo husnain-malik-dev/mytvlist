@@ -49,6 +49,15 @@ export type Genres = {
 export interface Season {
   season_number: number;
   air_date?: string;
+  episode_count?: number;
+}
+
+export interface EpisodeSummary {
+  season_number: number;
+  episode_number: number;
+  name?: string;
+  air_date?: string;
+  episode_type?: string;
 }
 
 export interface Crew {
@@ -86,6 +95,8 @@ export interface ShowDetails {
   release_date?: string;
   first_air_date?: string;
   seasons?: Season[];
+  last_episode_to_air?: EpisodeSummary | null;
+  next_episode_to_air?: EpisodeSummary | null;
   genres: Genre[];
   created_by?: Crew[];
 }

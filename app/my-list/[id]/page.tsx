@@ -11,6 +11,9 @@ import StatusTabsScroller from "@/components/StatusTabsScroller";
 import WatchlistItem, { type WatchlistEntry } from "@/components/WatchlistItem";
 import { getAuthenticatedDatabaseUser } from "@/lib/auth";
 import { getShowById } from "@/lib/getMovies";
+import { daysBetween, formatEpisodeCode, getUpNextState, isoDay } from "@/lib/episodes";
+import { loadTitleSnapshots, snapshotKey } from "@/lib/title-cache";
+import { hasKnownProgress } from "@/lib/up-next";
 import { logger } from "@/lib/logger";
 import type { MediaType } from "@/lib/routes";
 import {
@@ -108,6 +111,48 @@ async function backfillSnapshots<T extends { id: string; mediaType: string; show
   return rows.map((row) => ({ ...row, ...(byId.get(row.id) ?? {}) }));
 }
 
+/**
+ * "Next: S2 E3" / "New episodes" hints for TV rows, read from the shared title
+ * cache only (filled by Up Next), so the list page makes no extra TMDB calls.
+ */
+async function getUpNextHints(entries: WatchlistEntry[]): Promise<Map<string, NonNullable<WatchlistEntry["upNext"]>>> {
+  const hints = new Map<string, NonNullable<WatchlistEntry["upNext"]>>();
+  const tracked = entries.filter(
+    (entry) =>
+      entry.mediaType === "tv" &&
+      (entry.status === "WATCHING" || entry.status === "COMPLETED" || entry.status === "ON_HOLD") &&
+      hasKnownProgress(entry.status, entry.episodesWatched),
+  );
+  if (tracked.length === 0) return hints;
+
+  try {
+    const { snapshots } = await loadTitleSnapshots(
+      tracked.map((entry) => ({ mediaType: "tv" as const, showId: entry.showId })),
+      { fetchBudget: 0 },
+    );
+    const today = isoDay(new Date());
+    for (const entry of tracked) {
+      const snapshot = snapshots.get(snapshotKey("tv", entry.showId));
+      if (snapshot?.kind !== "tv") continue;
+      const state = getUpNextState(snapshot, entry.episodesWatched ?? 0, today);
+      if (state.kind === "next") {
+        const code = formatEpisodeCode(state.position);
+        hints.set(entry.id, entry.status === "COMPLETED"
+          ? { kind: "returning", code, text: state.isSeasonStart ? `Season ${state.position.season} is out` : "New episodes out" }
+          : { kind: "next", code, text: `Next: ${code}` });
+      } else if (state.kind === "caught-up" && state.upcoming?.airDate && entry.status !== "COMPLETED") {
+        const days = daysBetween(today, state.upcoming.airDate);
+        if (days >= 0 && days <= 30) {
+          hints.set(entry.id, { kind: "upcoming", code: formatEpisodeCode(state.upcoming), text: `Caught up · new episode ${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}` });
+        }
+      }
+    }
+  } catch (error) {
+    logger.warn("watchlist_up_next_hints_failed", { error: String(error) });
+  }
+  return hints;
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const identifier = decodeProfileId((await params).id);
   const user = await findProfileUser(identifier).catch(() => null);
@@ -203,6 +248,9 @@ async function Page({ params, searchParams }: PageProps) {
     posterPath: row.posterPath,
     releaseYear: row.releaseYear,
   }));
+
+  const upNextHints = await getUpNextHints(entries);
+  for (const entry of entries) entry.upNext = upNextHints.get(entry.id) ?? null;
 
   const total = summary._count;
   const movieCount = byType.find((item) => item.mediaType === "movie")?._count || 0;

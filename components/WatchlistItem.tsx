@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Clapperboard, Star } from "lucide-react";
+import { CalendarClock, Clapperboard, PlayCircle, Star } from "lucide-react";
 import DeleteWatchlistItem from "@/components/DeleteWatchlistItem";
 import EpisodeProgressButton from "@/components/EpisodeProgressButton";
 import getImagePath from "@/lib/getImagePath";
@@ -19,6 +19,8 @@ export type WatchlistEntry = {
   title: string | null;
   posterPath: string | null;
   releaseYear: number | null;
+  /** From the shared title cache: what's next for this show. */
+  upNext?: { kind: "next" | "returning" | "upcoming"; code: string; text: string } | null;
 };
 
 type WatchlistItemProps = {
@@ -52,8 +54,13 @@ function WatchlistItem({ entry, canManage }: WatchlistItemProps) {
   const watched = entry.episodesWatched ?? 0;
   const total = entry.totalEpisodes;
   const progressPercent = isTv && total ? Math.min(100, Math.round((watched / total) * 100)) : null;
+  const upNext = entry.upNext ?? null;
+  const hasAiredNext = upNext?.kind === "next" || upNext?.kind === "returning";
   const canAddEpisode =
-    canManage && isTv && entry.status !== "COMPLETED" && entry.status !== "DROPPED" && (!total || watched < total);
+    canManage &&
+    isTv &&
+    entry.status !== "DROPPED" &&
+    (hasAiredNext || (entry.status !== "COMPLETED" && upNext?.kind !== "upcoming" && (!total || watched < total)));
 
   const body = (
     <>
@@ -115,6 +122,22 @@ function WatchlistItem({ entry, canManage }: WatchlistItemProps) {
             </span>
           </div>
         ) : null}
+
+        {upNext && (
+          <p
+            className={cn(
+              "mt-2 inline-flex items-center gap-1.5 text-xs",
+              upNext.kind === "upcoming" ? "text-muted-foreground" : "text-foreground/85",
+            )}
+          >
+            {upNext.kind === "upcoming" ? (
+              <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <PlayCircle className="h-3.5 w-3.5 text-signal" aria-hidden="true" />
+            )}
+            {upNext.text}
+          </p>
+        )}
       </div>
     </>
   );
@@ -131,7 +154,12 @@ function WatchlistItem({ entry, canManage }: WatchlistItemProps) {
 
       {canAddEpisode && entry.mediaType && (
         <div className="mt-3 pl-[88px] sm:pl-24">
-          <EpisodeProgressButton showId={entry.showId} />
+          <EpisodeProgressButton
+            showId={entry.showId}
+            showTitle={title}
+            episodeCode={hasAiredNext ? upNext?.code : undefined}
+            label={hasAiredNext && upNext ? `Watched ${upNext.code}` : "Watched next episode"}
+          />
         </div>
       )}
 

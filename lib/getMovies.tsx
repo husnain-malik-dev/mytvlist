@@ -147,6 +147,38 @@ class TMDBClient {
     };
   }
 
+  /**
+   * Raw details used by the shared title cache (lib/title-cache.ts): schedule
+   * and season sizes, plus up to two seasons' episode lists, in one request.
+   * Short HTTP cache because air dates change.
+   */
+  async getTitleSyncData(mediaType: MediaType, externalId: string, seasons: number[] = []): Promise<Record<string, unknown>> {
+    validateShowId(externalId);
+    const extras: string[] = [];
+    if (mediaType === "tv") {
+      for (const season of seasons.slice(0, 2)) {
+        if (Number.isInteger(season) && season >= 0) extras.push(`season/${season}`);
+      }
+    }
+    const data = await this.fetchFromTMDB(`/${mediaType}/${externalId}`, {
+      params: { language: "en-US", ...(extras.length ? { append_to_response: extras.join(",") } : {}) },
+      cacheTime: 60 * 60 * 3,
+    });
+    if (!isRecord(data)) throw new Error("TMDB returned invalid title data");
+    return data;
+  }
+
+  async getSeason(externalId: string, season: number): Promise<Record<string, unknown>> {
+    validateShowId(externalId);
+    if (!Number.isInteger(season) || season < 0) throw new Error("Invalid season");
+    const data = await this.fetchFromTMDB(`/tv/${externalId}/season/${season}`, {
+      params: { language: "en-US" },
+      cacheTime: 60 * 60 * 3,
+    });
+    if (!isRecord(data)) throw new Error("TMDB returned invalid season data");
+    return data;
+  }
+
   async getMovieGenres() {
     const data = await this.fetchFromTMDB("/genre/movie/list", {
       params: { language: "en-US" },
@@ -223,3 +255,6 @@ export const getShowById = (mediaType: MediaType, externalId: string) =>
 export const getShowPageData = (mediaType: MediaType, externalId: string) =>
   getTmdbClient().getShowPageData(mediaType, externalId);
 export const getMovieGenres = () => getTmdbClient().getMovieGenres();
+export const getTitleSyncData = (mediaType: MediaType, externalId: string, seasons?: number[]) =>
+  getTmdbClient().getTitleSyncData(mediaType, externalId, seasons);
+export const getSeason = (externalId: string, season: number) => getTmdbClient().getSeason(externalId, season);
