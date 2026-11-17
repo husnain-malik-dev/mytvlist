@@ -2,6 +2,7 @@ import { SearchResults, ShowDetails, ShowCredits, Movie } from "@/typings";
 import { getTmdbApiKey } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { MediaType } from "@/lib/routes";
+import { rankByWeightedRating } from "@/lib/ratings";
 
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 /** TMDB refuses pages above 500. */
@@ -82,10 +83,6 @@ class TMDBClient {
     return toSearchResults(data);
   }
 
-  async getUpcomingMovies(): Promise<Movie[]> {
-    return getResults(await this.list("/movie/upcoming", {}, 60 * 60 * 24));
-  }
-
   async getTrendingMovies(): Promise<Movie[]> {
     return getResults(await this.list("/trending/movie/week", {}, 60 * 60 * 24));
   }
@@ -98,8 +95,72 @@ class TMDBClient {
     return getResults(await this.list("/movie/popular", {}, 60 * 60 * 24));
   }
 
+  /** Movies and series together, this week (people filtered out). */
+  async getTrendingAll(): Promise<Movie[]> {
+    const results = getResults(await this.list("/trending/all/week", {}, 60 * 60 * 24));
+    return results.filter((item) => item.media_type === "movie" || item.media_type === "tv");
+  }
+
+  /** Popular movies released in the last `days` days (theatrical or digital). */
+  async getNewMovies(days = 45): Promise<Movie[]> {
+    const results = getResults(
+      await this.list(
+        "/discover/movie",
+        {
+          sort_by: "popularity.desc",
+          "primary_release_date.gte": isoDaysFromNow(-days),
+          "primary_release_date.lte": isoDaysFromNow(0),
+          "vote_count.gte": "20",
+          // 2 limited theatrical, 3 theatrical, 4 digital, 6 TV
+          with_release_type: "2|3|4|6",
+        },
+        60 * 60 * 6,
+      ),
+    );
+    return results.map((item) => ({ ...item, media_type: "movie" as const }));
+  }
+
+  /** TV discovery with talk/news/reality/soap filtered out. */
+  async discoverTv(params: Record<string, string>): Promise<Movie[]> {
+    const results = getResults(
+      await this.list(
+        "/discover/tv",
+        { sort_by: "popularity.desc", without_genres: "10763,10764,10766,10767", ...params },
+        60 * 60 * 6,
+      ),
+    );
+    return results.map((item) => ({ ...item, media_type: "tv" as const }));
+  }
+
   async getTrendingTv(): Promise<Movie[]> {
     return getResults(await this.list("/trending/tv/week", {}, 60 * 60 * 24));
+  }
+
+  /**
+   * "Highest rated", ranked by weighted rating (see lib/ratings.ts) instead of
+   * TMDB's top_rated list, which lets titles with a few hundred fan votes
+   * outrank proven classics. Candidates: the 60 best-scored titles with at
+   * least 1,000 votes (3 pages). Changes slowly, so cached for a day.
+   */
+  async getHighestRated(mediaType: MediaType, limit = 20): Promise<Movie[]> {
+    const pages = await Promise.allSettled(
+      [1, 2, 3].map((page) =>
+        this.list(
+          `/discover/${mediaType}`,
+          {
+            sort_by: "vote_average.desc",
+            "vote_count.gte": "1000",
+            page: String(page),
+            // TV: leave out news, reality, soap and talk shows.
+            ...(mediaType === "tv" ? { without_genres: "10763,10764,10766,10767" } : {}),
+          },
+          60 * 60 * 24,
+        ),
+      ),
+    );
+    const candidates = pages.flatMap((page) => (page.status === "fulfilled" ? getResults(page.value) : []));
+    if (candidates.length === 0) throw new Error("TMDB returned no highest-rated candidates");
+    return rankByWeightedRating(candidates, limit).map((item) => ({ ...item, media_type: mediaType }));
   }
 
   async getTopRatedTv(): Promise<Movie[]> {
@@ -215,6 +276,13 @@ function toSearchResults(value: unknown): SearchResults {
   };
 }
 
+function isoDaysFromNow(days: number) {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** YYYY-MM-DD, `days` from today (negative = in the past). */
+export const daysFromNow = isoDaysFromNow;
+
 function clampPage(page: number) {
   return Math.min(TMDB_MAX_PAGE, Math.max(1, Math.floor(page) || 1));
 }
@@ -243,11 +311,14 @@ export const getDiscoverMovies = (genreId: string, page?: number) =>
   getTmdbClient().discoverMovies(genreId, page);
 export const getSearchedMulti = (term: string, page?: number) =>
   getTmdbClient().searchMulti(term, page);
-export const getUpcomingMovies = () => getTmdbClient().getUpcomingMovies();
 export const getTrendingMovies = () => getTmdbClient().getTrendingMovies();
 export const getTopRatedMovies = () => getTmdbClient().getTopRatedMovies();
 export const getPopularMovies = () => getTmdbClient().getPopularMovies();
 export const getTrendingTv = () => getTmdbClient().getTrendingTv();
+export const getTrendingAll = () => getTmdbClient().getTrendingAll();
+export const getHighestRated = (mediaType: MediaType, limit?: number) => getTmdbClient().getHighestRated(mediaType, limit);
+export const getNewMovies = (days?: number) => getTmdbClient().getNewMovies(days);
+export const discoverTv = (params: Record<string, string>) => getTmdbClient().discoverTv(params);
 export const getTopRatedTv = () => getTmdbClient().getTopRatedTv();
 export const getPopularTv = () => getTmdbClient().getPopularTv();
 export const getShowById = (mediaType: MediaType, externalId: string) =>

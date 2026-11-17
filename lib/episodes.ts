@@ -145,3 +145,21 @@ export function episodeBadge(episode: EpisodeInfo): string | null {
   if (episode.type === "mid_season") return "Mid-season finale";
   return null;
 }
+
+/**
+ * A returning show whose current season premiered recently (season 2+ whose
+ * first episode aired within `withinDays`). Uses the season's premiere date,
+ * so a show four episodes into a new season still counts.
+ */
+export function seasonJustStarted(
+  lastEpisode: EpisodeInfo | null,
+  seasons: SeasonSize[],
+  today: string,
+  { withinDays = 45 }: { withinDays?: number } = {},
+): boolean {
+  if (!lastEpisode || lastEpisode.season < 2) return false;
+  const premiere = seasons.find((season) => season.season === lastEpisode.season)?.airDate;
+  if (!premiere) return false;
+  const age = daysBetween(premiere, today);
+  return Number.isFinite(age) && age >= 0 && age <= withinDays;
+}

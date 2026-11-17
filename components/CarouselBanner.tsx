@@ -6,16 +6,15 @@ import Autoplay from "embla-carousel-autoplay";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { Movie } from "@/typings";
-import getImagePath from "@/lib/getImagePath";
+import type { HeroSlide } from "@/lib/home-feed";
+import { tmdbBackdropLoader } from "@/lib/tmdb-image-loader";
 import { getTitlePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 const SLIDE_MS = 8000;
-const MAX_SLIDES = 5;
-
-function CarouselBanner({ movies: allMovies }: { movies: Movie[] }) {
-  const movies = (allMovies ?? []).filter((movie) => movie.backdrop_path).slice(0, MAX_SLIDES);
+/** Hero: this week's top trending movies and series. */
+function CarouselBanner({ slides }: { slides: HeroSlide[] }) {
+  const movies = slides ?? [];
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true, duration: 38 }, [
     Autoplay({ delay: SLIDE_MS, stopOnInteraction: false, stopOnMouseEnter: true }),
   ]);
@@ -51,9 +50,9 @@ function CarouselBanner({ movies: allMovies }: { movies: Movie[] }) {
       <div className="embla" ref={emblaRef}>
         <div className="embla__container">
           {movies.map((movie, index) => {
-            const title = movie.title || movie.name || "Untitled";
-            const year = (movie.release_date || movie.first_air_date)?.slice(0, 4);
+            const title = movie.title;
             const isActive = selectedIndex === index;
+            const facts = [movie.year, ...movie.genres, movie.lengthLabel].filter(Boolean) as string[];
 
             return (
               <article
@@ -63,15 +62,17 @@ function CarouselBanner({ movies: allMovies }: { movies: Movie[] }) {
                 className="relative min-w-0 flex-[0_0_100%]"
               >
                 <div className="relative h-[min(82vh,760px)] min-h-[540px] w-full">
+                  {/* TMDB serves the size each screen needs (up to the original), no upscaling. */}
                   <Image
-                    src={getImagePath(movie.backdrop_path, false, "w1280")}
+                    loader={tmdbBackdropLoader}
+                    src={movie.backdropPath}
                     alt=""
                     fill
                     priority={index === 0}
                     sizes="100vw"
                     className={cn(
-                      "object-cover object-[center_25%] transition-transform [transition-duration:9000ms] ease-out",
-                      isActive ? "scale-[1.04]" : "scale-100",
+                      "object-cover object-[center_25%] motion-safe:transition-transform motion-safe:[transition-duration:9000ms] motion-safe:ease-out",
+                      isActive ? "motion-safe:scale-[1.02]" : "scale-100",
                     )}
                   />
                   {/* Two quiet fades: legibility on the left, and into the page at the bottom. */}
@@ -87,17 +88,26 @@ function CarouselBanner({ movies: allMovies }: { movies: Movie[] }) {
                     >
                       <p className="flex items-center gap-2 text-[13px] text-white/60">
                         <span className="h-1.5 w-1.5 rounded-full bg-signal" aria-hidden="true" />
-                        Coming soon
+                        #{movie.rank} Trending this week
                       </p>
                       <h2 className="mt-3 text-4xl font-semibold leading-[1.02] tracking-[-0.03em] text-white sm:text-6xl">
                         {title}
                       </h2>
-                      <p className="mt-4 flex items-center gap-3 font-mono text-[13px] text-white/60">
-                        {year && <span>{year}</span>}
-                        {movie.vote_average > 0 && (
-                          <span className="inline-flex items-center gap-1 text-rating">
-                            <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                            {movie.vote_average.toFixed(1)}
+                      <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-white/70">
+                        <span className="sr-only">{movie.mediaType === "movie" ? "Movie" : "Series"}: </span>
+                        {facts.map((fact, factIndex) => (
+                          <span key={fact} className="inline-flex items-center gap-2">
+                            {factIndex > 0 && <span aria-hidden="true" className="text-white/35">·</span>}
+                            <span className={factIndex === 0 ? "font-mono" : undefined}>{fact}</span>
+                          </span>
+                        ))}
+                        {movie.voteAverage !== null && (
+                          <span className="inline-flex items-center gap-2">
+                            {facts.length > 0 && <span aria-hidden="true" className="text-white/35">·</span>}
+                            <span className="inline-flex items-center gap-1 font-mono text-rating">
+                              <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                              {movie.voteAverage.toFixed(1)}
+                            </span>
                           </span>
                         )}
                       </p>
@@ -108,7 +118,7 @@ function CarouselBanner({ movies: allMovies }: { movies: Movie[] }) {
                       )}
                       <div className="mt-7">
                         <Link
-                          href={getTitlePath("movie", title, movie.id)}
+                          href={getTitlePath(movie.mediaType, title, movie.id)}
                           tabIndex={isActive ? 0 : -1}
                           className="inline-flex h-11 items-center rounded-full bg-white px-6 text-sm font-medium text-black transition-[background-color,transform] duration-200 hover:bg-white/85 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
                         >
@@ -131,7 +141,7 @@ function CarouselBanner({ movies: allMovies }: { movies: Movie[] }) {
               <button
                 key={movie.id}
                 type="button"
-                aria-label={`Show ${movie.title || movie.name}`}
+                aria-label={`Show ${movie.title}`}
                 aria-current={selectedIndex === index}
                 onClick={() => emblaApi?.scrollTo(index)}
                 className="group/dot relative h-6 w-9 focus-visible:outline-none"

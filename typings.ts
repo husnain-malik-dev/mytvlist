@@ -18,6 +18,8 @@ export interface Movie {
   vote_average: number;
   vote_count: number;
   media_type?: "movie" | "tv" | "person";
+  /** Short label shown on the poster, e.g. "New season" (home rows). */
+  badge?: string;
   character?: string;
   number_of_episodes?: number; // TV show specific
 }
@@ -92,6 +94,7 @@ export interface ShowDetails {
   status: string;
   runtime?: number;
   number_of_episodes?: number;
+  number_of_seasons?: number;
   release_date?: string;
   first_air_date?: string;
   seasons?: Season[];

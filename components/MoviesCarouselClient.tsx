@@ -6,52 +6,48 @@ import { Movie } from "@/typings";
 
 type MoviesCarouselClientProps = {
   trendingMovies: Movie[];
-  topRatedMovies: Movie[];
-  popularMovies: Movie[];
   trendingTv: Movie[];
-  topRatedTv: Movie[];
-  popularTv: Movie[];
+  highestRatedMovies: Movie[];
+  highestRatedTv: Movie[];
+  newMovies: Movie[];
+  noteworthyTv: Movie[];
 };
 
+/** Home page rows, each with its own Movies / Series toggle. */
 const MoviesCarouselClient = ({
   trendingMovies,
-  topRatedMovies,
-  popularMovies,
   trendingTv,
-  topRatedTv,
-  popularTv,
+  highestRatedMovies,
+  highestRatedTv,
+  newMovies,
+  noteworthyTv,
 }: MoviesCarouselClientProps) => {
-  
-  const [carouselStates, setCarouselStates] = useState([true, true, true]);
+  // true = Movies, false = Series, one per row.
+  const [showMovies, setShowMovies] = useState([true, true, true]);
 
   const handleToggle = (index: number) => {
-    setCarouselStates((prev) => {
-      const newStates = [...prev];
-      newStates[index] = !newStates[index];
-      return newStates;
-    });
+    setShowMovies((prev) => prev.map((value, i) => (i === index ? !value : value)));
   };
-
 
   return (
     <>
       <MoviesCarousel
-        movies={carouselStates[0] ? trendingMovies : trendingTv}
+        movies={showMovies[0] ? trendingMovies : trendingTv}
         title="Trending this week"
         onToggle={() => handleToggle(0)}
-        isMovie={carouselStates[0]} 
+        isMovie={showMovies[0]}
       />
       <MoviesCarousel
-        movies={carouselStates[1] ? topRatedMovies : topRatedTv}
-        title="All-time favourites"
+        movies={showMovies[1] ? highestRatedMovies : highestRatedTv}
+        title="Highest rated"
         onToggle={() => handleToggle(1)}
-        isMovie={carouselStates[1]}
+        isMovie={showMovies[1]}
       />
       <MoviesCarousel
-        movies={carouselStates[2] ? popularMovies : popularTv}
-        title="Popular right now"
+        movies={showMovies[2] ? newMovies : noteworthyTv}
+        title="New & noteworthy"
         onToggle={() => handleToggle(2)}
-        isMovie={carouselStates[2]}
+        isMovie={showMovies[2]}
       />
     </>
   );

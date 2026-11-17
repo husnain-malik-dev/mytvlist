@@ -139,3 +139,43 @@ console.log("up-next logic tests passed");
   assert.equal(progressBadge(null), null);
   console.log("review logic tests passed");
 }
+
+// --- home page: TMDB image sizes and "new season" detection ---
+{
+  const { pickTmdbSize, tmdbBackdropLoader, BACKDROP_SIZES } = require("../.tmp-test/tmdb-image-loader.js");
+  assert.equal(pickTmdbSize(640, BACKDROP_SIZES), "w780");
+  assert.equal(pickTmdbSize(1280, BACKDROP_SIZES), "w1280");
+  assert.equal(pickTmdbSize(1920, BACKDROP_SIZES), "original", "full-HD hero gets the original, not a stretched w1280");
+  assert.equal(tmdbBackdropLoader({ src: "/abc.jpg", width: 3840 }), "https://image.tmdb.org/t/p/original/abc.jpg");
+  assert.equal(tmdbBackdropLoader({ src: "https://image.tmdb.org/t/p/w500/abc.jpg", width: 300 }), "https://image.tmdb.org/t/p/w300/abc.jpg");
+
+  const { seasonJustStarted } = require("../.tmp-test/episodes.js");
+  const ep = (season, episode, airDate) => ({ season, episode, airDate, name: null, runtime: null, stillPath: null, type: null });
+  const seasons = [
+    { season: 1, episodeCount: 8, airDate: "2022-09-01" },
+    { season: 3, episodeCount: 8, airDate: "2026-10-21" },
+  ];
+  assert.equal(seasonJustStarted(ep(3, 4, "2026-11-11"), seasons, "2026-11-17"), true, "S3 premiered 4 weeks ago = new season");
+  assert.equal(seasonJustStarted(ep(3, 4, "2026-11-11"), seasons, "2027-01-30"), false, "premiered too long ago");
+  assert.equal(seasonJustStarted(ep(1, 6, "2022-10-01"), seasons, "2022-10-02"), false, "season 1 is a new series, not a return");
+  assert.equal(seasonJustStarted(ep(2, 1, "2026-11-11"), seasons, "2026-11-17"), false, "unknown premiere date");
+  assert.equal(seasonJustStarted(null, seasons, "2026-11-17"), false);
+  console.log("home feed tests passed");
+}
+
+// --- weighted rating (Highest rated row) ---
+{
+  const { weightedRating, rankByWeightedRating } = require("../.tmp-test/ratings.js");
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} ≈ ${expected}`);
+  near(weightedRating(9.0, 19136), 8.81);
+  near(weightedRating(9.6, 424), 7.45);
+  near(weightedRating(8.0, 0), 7.0);
+  const ranked = rankByWeightedRating([
+    { id: 1, vote_average: 9.6, vote_count: 424 },   // fan-voted newcomer
+    { id: 2, vote_average: 9.0, vote_count: 19136 }, // Breaking Bad
+    { id: 3, vote_average: 8.7, vote_count: 31864 }, // Shawshank
+    { id: 2, vote_average: 9.0, vote_count: 19136 }, // duplicate from another page
+  ], 10);
+  assert.deepEqual(ranked.map((item) => item.id), [2, 3, 1], "votes temper scores; duplicates dropped");
+  console.log("weighted rating tests passed");
+}

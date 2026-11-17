@@ -21,6 +21,12 @@ function MovieCard({ movie }: { movie: Movie }) {
             sizes="(max-width: 639px) 42vw, (max-width: 1023px) 25vw, (max-width: 1279px) 18vw, 15vw"
           />
         )}
+        {movie.badge && (
+          <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white ring-1 ring-inset ring-white/15 backdrop-blur-sm">
+            <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-signal align-middle" aria-hidden="true" />
+            {movie.badge}
+          </span>
+        )}
       </div>
       <div className="mt-2.5 px-0.5">
         <h3 className="truncate text-[13px] font-medium text-foreground/90 transition-colors group-hover:text-foreground">
