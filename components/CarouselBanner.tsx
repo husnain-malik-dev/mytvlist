@@ -5,9 +5,8 @@ import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import Link from "next/link";
-import Image from "next/image";
 import type { HeroSlide } from "@/lib/home-feed";
-import { tmdbBackdropLoader } from "@/lib/tmdb-image-loader";
+import { tmdbBackdropSrcSet, tmdbUrlForSize } from "@/lib/tmdb-image-loader";
 import { getTitlePath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -62,16 +61,19 @@ function CarouselBanner({ slides }: { slides: HeroSlide[] }) {
                 className="relative min-w-0 flex-[0_0_100%]"
               >
                 <div className="relative h-[min(82vh,760px)] min-h-[540px] w-full">
-                  {/* TMDB serves the size each screen needs (up to the original), no upscaling. */}
-                  <Image
-                    loader={tmdbBackdropLoader}
-                    src={movie.backdropPath}
-                    alt=""
-                    fill
-                    priority={index === 0}
+                  {/* Plain <img> with an explicit srcset: TMDB serves the size each
+                      screen needs (up to the original). See tmdbBackdropSrcSet. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={tmdbUrlForSize(movie.backdropPath, "w1280")}
+                    srcSet={tmdbBackdropSrcSet(movie.backdropPath)}
                     sizes="100vw"
+                    alt=""
+                    loading={index === 0 ? "eager" : "lazy"}
+                    fetchPriority={index === 0 ? "high" : "auto"}
+                    decoding="async"
                     className={cn(
-                      "object-cover object-[center_25%] motion-safe:transition-transform motion-safe:[transition-duration:9000ms] motion-safe:ease-out",
+                      "absolute inset-0 h-full w-full object-cover object-[center_25%] motion-safe:transition-transform motion-safe:[transition-duration:9000ms] motion-safe:ease-out",
                       isActive ? "motion-safe:scale-[1.02]" : "scale-100",
                     )}
                   />

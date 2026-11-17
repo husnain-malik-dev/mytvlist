@@ -34,3 +34,23 @@ export function tmdbBackdropLoader({ src, width }: LoaderProps) {
 export function tmdbPosterLoader({ src, width }: LoaderProps) {
   return tmdbUrl(src, pickTmdbSize(width, POSTER_SIZES));
 }
+
+/**
+ * Explicit srcset for a plain <img>. Used for the hero because vinext's
+ * next/image (Cloudflare build) calls a custom loader once without a width
+ * and emits no srcset, which served a 300px image stretched full-screen.
+ * The browser picks the smallest candidate that covers the screen.
+ */
+export function tmdbBackdropSrcSet(path: string) {
+  return [
+    `${tmdbUrl(path, "w780")} 780w`,
+    `${tmdbUrl(path, "w1280")} 1280w`,
+    // TMDB originals for backdrops are 1920–3840px wide.
+    `${tmdbUrl(path, "original")} 3840w`,
+  ].join(", ");
+}
+
+/** A single TMDB URL at a fixed size, e.g. the fallback src for <img>. */
+export function tmdbUrlForSize(path: string, size: string) {
+  return tmdbUrl(path, size);
+}
